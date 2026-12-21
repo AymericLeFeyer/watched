@@ -20,3 +20,12 @@ services:
 volumes:
   watched-data:
     name: watched-data
+
+# Sous-réseau fixe : les plages Docker 172.17–31 sont toutes prises sur le homelab, et Docker passait alors à
+# 192.168.0.0/20, qui contient la box (192.168.1.254) : les réponses du tunnel Pangolin partaient dans ce réseau
+# et tout le homelab devenait injoignable (22/12/2026).
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 10.20.32.0/24
