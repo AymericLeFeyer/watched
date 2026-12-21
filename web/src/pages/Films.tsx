@@ -89,6 +89,11 @@ export function Films() {
           {shown.map((w) => <FilmCard key={w.id} w={w} selecting={!!selected} on={selected?.has(w.id) ?? false} onToggle={() => toggle(w.id)} />)}
         </div>
       )}
+      {/* demandé par les conditions de l'API TMDb */}
+      <p className="mt-4 text-center text-xs text-faint">
+        Données et affiches : <a href="https://www.themoviedb.org" target="_blank" rel="noreferrer" className="font-semibold hover:text-muted">TMDB</a>.
+        Ce produit utilise l’API TMDB mais n’est ni approuvé ni certifié par TMDB.
+      </p>
     </div>
   );
 }
