@@ -159,7 +159,12 @@ test('import Letterboxd : notes ×2, journal, critiques, ambigus corrigés, list
 });
 
 test('import Letterboxd : correction à la main avant de valider', async () => {
-  const files = { 'watched.csv': 'Date,Name,Year,Letterboxd URI\n2020-01-03,Solaris,1972,https://boxd.it/c\n2020-01-04,Film Inconnu,1999,https://boxd.it/d\n' };
+  // deleted/ et orphaned/ (vrais exports) passent avant dans le ZIP : ils ne doivent pas être lus
+  const files = {
+    'deleted/watched.csv': 'Date,Name,Year,Letterboxd URI\n2020-01-01,Inception,2010,https://boxd.it/a\n',
+    'orphaned/diary.csv': 'Date,Name,Year,Letterboxd URI,Rating,Rewatch,Tags,Watched Date\n2020-01-01,Inception,2010,https://boxd.it/z,1,,,2020-01-01\n',
+    'watched.csv': 'Date,Name,Year,Letterboxd URI\n2020-01-03,Solaris,1972,https://boxd.it/c\n2020-01-04,Film Inconnu,1999,https://boxd.it/d\n',
+  };
   let imp = await call<ImportState>('POST', '/api/import/letterboxd', { zip: zip(files).toString('base64') });
   await until(async () => (imp = await call<ImportState>('GET', `/api/import/${imp.id}`)).phase === 'ready');
   const amb = await call<ImportState & { rows: { id: string; candidates: TmdbResult[] }[] }>('GET', `/api/import/${imp.id}?status=ambiguous`);

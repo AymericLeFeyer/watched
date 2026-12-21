@@ -74,7 +74,8 @@ type Parsed = Omit<ImportRow, 'id' | 'status' | 'tmdbId' | 'candidates'>;
 /** Rassemble les fichiers de l'export, film par film (clé : titre + année). */
 export function parseExport(files: Map<string, Buffer>): { rows: Parsed[]; lists: string[] } {
   const file = (name: string) => {
-    const k = [...files.keys()].find((f) => f === name || f.endsWith('/' + name));
+    // le fichier à la racine de l'export (ou d'un dossier parent), jamais ceux de deleted/ ni orphaned/
+    const k = [...files.keys()].find((f) => (f === name || f.endsWith('/' + name)) && !/(^|\/)(deleted|orphaned)\//.test(f));
     return k ? records(parseCsv(files.get(k)!.toString('utf8'))) : [];
   };
   if (!file('watched.csv').length && !file('diary.csv').length) throw new HttpError(400, 'Pas de watched.csv ni de diary.csv : est-ce bien l’export Letterboxd ?');
