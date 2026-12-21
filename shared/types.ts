@@ -1,0 +1,111 @@
+// Types partagés entre le serveur et l'interface.
+
+/** Film pour l'instant ; les séries viendront plus tard (elles resteront hors de l'export Letterboxd). */
+export type WorkType = 'film' | 'serie';
+
+/**
+ * L'état d'une œuvre, calculé :
+ * - `pas_vu` : aucun visionnage (ex. un film manquant d'une saga) ;
+ * - `a_revoir` : vu, mais trop oublié pour être noté honnêtement (conseil, pas blocage) ;
+ * - `a_noter` : vu, note en attente ;
+ * - `note` : note donnée.
+ */
+export type State = 'pas_vu' | 'a_noter' | 'a_revoir' | 'note';
+export const STATES: State[] = ['a_noter', 'a_revoir', 'note', 'pas_vu'];
+export const STATE_LABEL: Record<State, string> = { pas_vu: 'Pas vu', a_noter: 'À noter', a_revoir: 'À revoir', note: 'Noté' };
+
+export type Pending = 'a_revoir' | 'a_noter' | null;
+
+/** D'où vient un visionnage. */
+export type Source = 'manuel' | 'plex' | 'letterboxd';
+
+export interface Viewing {
+  id: string;
+  workId: string;
+  /** AAAA-MM-JJ ; null = vu un jour, date oubliée. */
+  date: string | null;
+  source: Source;
+  /** Déjà vu avant celui-ci (Letterboxd « Rewatch »). */
+  rewatch: boolean;
+  /** Date à laquelle ce visionnage est parti vers Letterboxd (ou y était déjà, pour l'import). null = pas encore exporté. */
+  exportedAt: string | null;
+  createdAt: string;
+}
+
+export interface Work {
+  id: string;
+  type: WorkType;
+  tmdbId: number | null;
+  title: string;
+  originalTitle: string | null;
+  year: number | null;
+  posterPath: string | null;
+  overview: string;
+  runtime: number | null;
+  /** Collection TMDb (ex. « Harry Potter - Saga ») : base des sagas. */
+  collectionId: number | null;
+  collectionName: string | null;
+  letterboxdUri: string | null;
+  /** Note sur 10 (entier 1 à 10) ; vers Letterboxd : ÷ 2. */
+  rating: number | null;
+  review: string;
+  /**
+   * Ce qui attend : `a_revoir` (oublié, à revoir avant de noter), `a_noter` (un nouveau visionnage, même si une note
+   * existe déjà), null. Une note donnée le lève, un nouveau visionnage le met à `a_noter`.
+   */
+  pending: Pending;
+  state: State;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WorkSummary extends Work {
+  viewings: number;
+  lastViewed: string | null;
+}
+
+export interface WorkDetail extends Work {
+  viewingList: Viewing[];
+}
+
+/** Un résultat de recherche TMDb (avec l'œuvre déjà dans Watched, s'il y en a une). */
+export interface TmdbResult {
+  tmdbId: number;
+  title: string;
+  originalTitle: string;
+  year: number | null;
+  posterPath: string | null;
+  overview: string;
+  popularity: number;
+  workId?: string | null;
+}
+
+// ── import Letterboxd ──
+export interface LbViewing { date: string | null; rewatch: boolean; rating: number | null; review: string | null }
+export type MatchStatus = 'matched' | 'ambiguous' | 'unmatched' | 'pending' | 'ignored';
+export interface ImportRow {
+  id: string;
+  name: string;
+  year: number | null;
+  uri: string | null;
+  /** Note sur 10 (déjà convertie depuis les étoiles). */
+  rating: number | null;
+  review: string | null;
+  viewings: LbViewing[];
+  lists: string[];
+  status: MatchStatus;
+  tmdbId: number | null;
+  candidates: TmdbResult[];
+}
+export interface ImportState {
+  id: string;
+  createdAt: string;
+  /** `matching` : recherche TMDb en cours ; `ready` : à relire puis valider ; `done` : appliqué. */
+  phase: 'matching' | 'ready' | 'done';
+  counts: Record<MatchStatus, number>;
+  total: number;
+  lists: string[];
+  error: string | null;
+}
+
+export interface Health { tmdb: boolean; works: number }

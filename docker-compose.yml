@@ -1,0 +1,22 @@
+# Stack Dockhand : un seul service, un volume pour la base SQLite (films, visionnages, imports Letterboxd).
+# Pas d'authentification dans l'appli : l'accès passe par Pangolin (watched.lefeyer.fr) ou le réseau local.
+# L'image est construite par la CI (.github/workflows/release.yml) et publiée sur GHCR.
+
+services:
+  watched:
+    image: ghcr.io/aymericlefeyer/watched:${TAG:-latest}
+    container_name: watched
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Europe/Paris}
+      PUBLIC_URL: ${PUBLIC_URL:-https://watched.lefeyer.fr}
+      # TMDb (affiches, années, collections) : jeton de lecture v4 ou clé v3, dans l'env de la stack.
+      TMDB_TOKEN: ${TMDB_TOKEN:-}
+    volumes:
+      - watched-data:/app/data
+    ports:
+      - '${WEB_PORT:-3320}:3000'
+
+volumes:
+  watched-data:
+    name: watched-data
