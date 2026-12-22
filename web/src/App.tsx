@@ -1,12 +1,13 @@
 // Le cadre de Vibe Design et les pages.
 import { useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router';
-import { Clapperboard, History, Layers, Plus, Settings } from 'lucide-react';
+import { CalendarHeart, Clapperboard, History, Layers, Plus, Settings } from 'lucide-react';
 import { AppShell, SidebarSection, StatusRow, type NavItem } from 'vibe-design';
 import { useHealth, useWorks } from '@/lib/queries';
 import { Films } from '@/pages/Films';
 import { Film } from '@/pages/Film';
 import { Ajouter } from '@/pages/Ajouter';
+import { Bilan } from '@/pages/Bilan';
 import { ARevoir } from '@/pages/ARevoir';
 import { Reglages } from '@/pages/Reglages';
 import { Sagas } from '@/pages/Sagas';
@@ -24,6 +25,7 @@ export function App() {
     { to: '/ajouter', label: 'Ajouter', icon: Plus },
     { to: '/a-revoir', label: 'À revoir', icon: History },
     { to: '/sagas', label: 'Sagas et tier lists', short: 'Sagas', icon: Layers },
+    { to: '/bilan', label: 'Bilan', icon: CalendarHeart, mobile: 'more' },
     { to: '/reglages', label: 'Réglages', icon: Settings, mobile: 'more', bottom: true },
   ];
   const status = (
@@ -44,6 +46,7 @@ export function App() {
         <Route path="/reglages/:tab?" element={<Reglages />} />
         <Route path="/import" element={<Navigate to="/reglages/import" replace />} />
         <Route path="/export" element={<Navigate to="/reglages/export" replace />} />
+        <Route path="/bilan/:year?" element={<Bilan />} />
         <Route path="/sagas" element={<Sagas />} />
         <Route path="/sagas/:id" element={<Saga />} />
         <Route path="/tierlists/:id" element={<TierList />} />

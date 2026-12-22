@@ -5,7 +5,7 @@ import http from 'node:http';
 import zlib from 'node:zlib';
 import { spawn, type ChildProcess } from 'node:child_process';
 import type { AddressInfo } from 'node:net';
-import type { ImportState, TmdbResult, WorkDetail, WorkSummary } from '../shared/types.ts';
+import type { Bilan, ImportState, TmdbResult, WorkDetail, WorkSummary } from '../shared/types.ts';
 
 // ── faux TMDb ──
 interface Movie { id: number; title: string; original_title: string; release_date: string; collection?: { id: number; name: string } }
@@ -50,7 +50,10 @@ const tmdb = http.createServer((req, res) => {
   }
   const m = /^\/movie\/(\d+)$/.exec(url.pathname);
   const movie = m && MOVIES.find((x) => x.id === Number(m[1]));
-  if (movie) return send(200, { ...raw(movie), runtime: 120, belongs_to_collection: movie.collection ?? null });
+  if (movie) {
+    const genres = movie.id === 2001 ? [{ id: 18, name: 'Drame' }, { id: 878, name: 'Science-Fiction' }] : [{ id: 878, name: 'Science-Fiction' }];
+    return send(200, { ...raw(movie), runtime: movie.id === 2001 ? 90 : 120, belongs_to_collection: movie.collection ?? null, genres });
+  }
   send(404, {});
 });
 
@@ -368,4 +371,42 @@ test('webhook Plex : film fini → visionnage Plex du jour, « à noter », Vid�
   // noter depuis Telegram = la même route que la fiche
   w = await call<WorkDetail>('PATCH', `/api/works/${r.workId}`, { rating: 8 });
   assert.equal(w.state, 'note');
+});
+
+test('bilan annuel : visionnages datés de l’année, revisionnages compris, heures, genres, mois, top 10 sur la note', async () => {
+  const solaris = await call<WorkDetail>('POST', '/api/works', { tmdbId: 2001, seen: 'date', date: '2015-03-02', rating: 7 });
+  await call('POST', `/api/works/${solaris.id}/viewings`, { date: '2015-03-20' });
+  await call('PATCH', `/api/works/${solaris.id}`, { rating: 7 });
+  const dune = await call<WorkDetail>('POST', '/api/works', { tmdbId: 438631, seen: 'date', date: '2015-07-14', rating: 9 });
+  await call('POST', '/api/works', { tmdbId: 1001, seen: 'date', date: '2014-12-31', rating: 10 }); // l'année d'avant
+  await call('POST', `/api/works/${dune.id}/viewings`, { date: null }); // sans date : hors bilan
+  const b = await call<Bilan>('GET', '/api/bilan?year=2015');
+  assert.equal(b.films, 2);
+  assert.equal(b.viewings, 3);
+  assert.equal(b.rewatches, 1);
+  assert.equal(b.minutes, 90 * 2 + 120);
+  assert.deepEqual(b.genres, [{ name: 'Science-Fiction', viewings: 3 }, { name: 'Drame', viewings: 2 }]);
+  assert.equal(b.busiestMonth, 3);
+  assert.equal(b.months[2], 2);
+  assert.deepEqual(b.top.map((f) => [f.title, f.rating]), [['Dune', 9], ['Solaris', 7]]);
+  assert.equal(b.average, 8);
+  assert.ok(b.years.includes(2015) && b.years.includes(2014) && b.years.includes(new Date().getFullYear()));
+  const empty = await call<Bilan>('GET', '/api/bilan?year=1990');
+  assert.equal(empty.films, 0);
+  assert.equal(empty.busiestMonth, null);
+  await assert.rejects(call('GET', '/api/bilan?year=abc'), /400/);
+});
+
+test('bilan : les films sans genres ni durée (ajoutés par une saga) sont complétés par TMDb en arrière-plan', async () => {
+  // Iron Man est entré par la saga MCU (mot-clé), sans durée ni genres ; le webhook Plex ne les complète pas
+  const works = await call<WorkSummary[]>('GET', '/api/works');
+  const ironMan = works.find((w) => w.tmdbId === 1726)!;
+  assert.equal(ironMan.runtime, null);
+  await call('POST', `/api/works/${ironMan.id}/viewings`, { date: '2013-05-01' });
+  const first = await call<Bilan>('GET', '/api/bilan?year=2013');
+  assert.equal(first.completing, 1);
+  await until(async () => (await call<Bilan>('GET', '/api/bilan?year=2013')).completing === 0);
+  const b = await call<Bilan>('GET', '/api/bilan?year=2013');
+  assert.equal(b.minutes, 120);
+  assert.deepEqual(b.genres, [{ name: 'Science-Fiction', viewings: 1 }]);
 });

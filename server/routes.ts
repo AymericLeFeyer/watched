@@ -11,6 +11,7 @@ import { addWork, createSaga, deleteSaga, getSaga, listSagas, refreshSaga, remov
 import {
   applyRanking, createTierList, deleteTierList, getTierList, listTierLists, nextDuel, placeItem, recordDuel, resetDuels, tiersOf, undoDuel, updateTierList,
 } from './tierlists.ts';
+import { bilan } from './bilan.ts';
 import { applyImport, resolveRow, startImport } from './letterboxd.ts';
 import { scrobble, type PlexPayload } from './plex.ts';
 import { PLEX_TOKEN } from './config.ts';
@@ -58,11 +59,7 @@ route('POST', '/api/works', async ({ body }) => {
   if (f.date && f.date > new Date().toISOString().slice(0, 10)) throw bad('Cette date est dans le futur');
   let wid = findByTmdb(f.tmdbId);
   if (!wid) {
-    const d = await movieDetail(f.tmdbId);
-    wid = insertWork({
-      type: 'film', tmdbId: d.tmdbId, title: d.title, originalTitle: d.originalTitle || null, year: d.year, posterPath: d.posterPath,
-      overview: d.overview, runtime: d.runtime, collectionId: d.collectionId, collectionName: d.collectionName, letterboxdUri: null,
-    });
+    wid = insertWork(workFields(await movieDetail(f.tmdbId)));
   }
   if (f.seen === 'date') addViewing(wid, { date: f.date, source: 'manuel' });
   if (f.seen === 'forgot') markRewatch([wid], true);
@@ -215,6 +212,12 @@ route('POST', '/api/tierlists/:id/duel/undo', ({ params }) => { undoDuel(params.
 route('POST', '/api/tierlists/:id/duel/reset', ({ params }) => { resetDuels(params.id!); return getTierList(params.id!); });
 route('POST', '/api/tierlists/:id/apply', ({ params }) => { applyRanking(params.id!); return getTierList(params.id!); });
 
+// ── bilan annuel ──
+route('GET', '/api/bilan', ({ query }) => {
+  const year = Number(query.get('year') || new Date().getFullYear());
+  if (!Number.isInteger(year) || year < 1900 || year > 2999) throw bad('Année invalide');
+  return bilan(year);
+});
 
 // ── Plex ──
 const sameToken = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));

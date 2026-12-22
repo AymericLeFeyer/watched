@@ -58,6 +58,8 @@ const MIGRATIONS = [
      id TEXT PRIMARY KEY, tierlist_id TEXT NOT NULL REFERENCES tierlists(id) ON DELETE CASCADE,
      winner TEXT NOT NULL, loser TEXT NOT NULL, at TEXT NOT NULL
    );`,
+  // genres TMDb (JSON, noms en français) pour le bilan ; NULL = pas encore demandés à TMDb
+  `ALTER TABLE works ADD COLUMN genres TEXT;`,
 ];
 const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
 for (let v = version; v < MIGRATIONS.length; v++) {
@@ -124,13 +126,15 @@ export function workIdsByTmdb(ids: number[]): Map<number, string> {
   return out;
 }
 
-export type WorkFields = Pick<Work, 'type' | 'tmdbId' | 'title' | 'originalTitle' | 'year' | 'posterPath' | 'overview' | 'runtime' | 'collectionId' | 'collectionName' | 'letterboxdUri'>;
+export type WorkFields = Pick<Work, 'type' | 'tmdbId' | 'title' | 'originalTitle' | 'year' | 'posterPath' | 'overview' | 'runtime' | 'collectionId' | 'collectionName' | 'letterboxdUri'>
+  & { genres?: string[] | null };
+const genresJson = (g: string[] | null | undefined): string | null => (g ? JSON.stringify(g) : null);
 export function insertWork(f: WorkFields, extra: { rating?: number | null; review?: string; pending?: Pending } = {}): string {
   const id = newId(), t = now();
   db.prepare(`INSERT INTO works (id, type, tmdb_id, title, original_title, year, poster_path, overview, runtime, collection_id, collection_name,
-      letterboxd_uri, rating, review, pending, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      letterboxd_uri, rating, review, pending, genres, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(id, f.type, f.tmdbId, f.title, f.originalTitle, f.year, f.posterPath, f.overview, f.runtime, f.collectionId, f.collectionName,
-      f.letterboxdUri, extra.rating ?? null, extra.review ?? '', extra.pending ?? null, t, t);
+      f.letterboxdUri, extra.rating ?? null, extra.review ?? '', extra.pending ?? null, genresJson(f.genres), t, t);
   return id;
 }
 
@@ -287,8 +291,8 @@ export function relinkWork(id: string, f: WorkFields): string {
       return other;
     }
     db.prepare(`UPDATE works SET type = ?, tmdb_id = ?, title = ?, original_title = ?, year = ?, poster_path = ?, overview = ?, runtime = ?,
-        collection_id = ?, collection_name = ?, updated_at = ? WHERE id = ?`)
-      .run(f.type, f.tmdbId, f.title, f.originalTitle, f.year, f.posterPath, f.overview, f.runtime, f.collectionId, f.collectionName, now(), id);
+        collection_id = ?, collection_name = ?, genres = ?, updated_at = ? WHERE id = ?`)
+      .run(f.type, f.tmdbId, f.title, f.originalTitle, f.year, f.posterPath, f.overview, f.runtime, f.collectionId, f.collectionName, genresJson(f.genres), now(), id);
     return id;
   });
 }

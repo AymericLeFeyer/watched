@@ -2,12 +2,17 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import type {
-  DuelPair, ExportPreview, ExportSummary, Health, ImportRow, ImportState, MatchStatus, Named, SagaDetail, SagaSource, SagaSummary, Tier,
+  Bilan, DuelPair, ExportPreview, ExportSummary, Health, ImportRow, ImportState, MatchStatus, Named, SagaDetail, SagaSource, SagaSummary, Tier,
   TierList, TierListDetail, TmdbResult, WorkDetail, WorkSummary,
 } from '@shared/types';
 import { api } from './api';
 
 export const useHealth = () => useQuery({ queryKey: ['health'], queryFn: () => api<Health>('/api/health'), refetchInterval: 60_000 });
+/** Le bilan d'une année ; se recharge tant que TMDb complète des fiches (genres, durées). */
+export const useBilan = (year: number) => useQuery({
+  queryKey: ['bilan', year], queryFn: () => api<Bilan>(`/api/bilan?year=${year}`),
+  refetchInterval: (q) => (q.state.data?.completing ? 2000 : false),
+});
 export const useWorks = () => useQuery({ queryKey: ['works'], queryFn: () => api<WorkSummary[]>('/api/works') });
 export const useWork = (id: string) => useQuery({ queryKey: ['work', id], queryFn: () => api<WorkDetail>(`/api/works/${encodeURIComponent(id)}`) });
 export const useSearch = (q: string) => useQuery({
@@ -17,7 +22,7 @@ export const useSearch = (q: string) => useQuery({
 
 export function useRefresh() {
   const qc = useQueryClient();
-  return () => { for (const key of ['works', 'work', 'health', 'tmdb', 'import', 'export', 'sagas', 'saga']) void qc.invalidateQueries({ queryKey: [key] }); };
+  return () => { for (const key of ['works', 'work', 'bilan', 'health', 'tmdb', 'import', 'export', 'sagas', 'saga']) void qc.invalidateQueries({ queryKey: [key] }); };
 }
 const onError = (e: Error) => toast.error(e.message);
 

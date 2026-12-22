@@ -39,12 +39,15 @@ export interface MovieDetail extends TmdbResult {
   runtime: number | null;
   collectionId: number | null;
   collectionName: string | null;
+  /** Genres en français (« Science-Fiction », « Drame »…). */
+  genres: string[];
 }
 export async function movieDetail(id: number): Promise<MovieDetail> {
-  const m = await get<RawMovie & { runtime?: number | null; belongs_to_collection?: { id: number; name: string } | null }>(`/movie/${id}`);
+  const m = await get<RawMovie & { runtime?: number | null; belongs_to_collection?: { id: number; name: string } | null; genres?: { name: string }[] }>(`/movie/${id}`);
   return {
     ...toResult(m), runtime: m.runtime || null,
     collectionId: m.belongs_to_collection?.id ?? null, collectionName: m.belongs_to_collection?.name ?? null,
+    genres: (m.genres ?? []).map((g) => g.name).filter(Boolean),
   };
 }
 
@@ -74,7 +77,7 @@ export async function matchFilm(name: string, year: number | null): Promise<{ st
 /** Les champs d'une fiche Watched à partir de la fiche TMDb. */
 export const workFields = (d: MovieDetail, letterboxdUri: string | null = null) => ({
   type: 'film' as const, tmdbId: d.tmdbId, title: d.title, originalTitle: d.originalTitle || null, year: d.year, posterPath: d.posterPath,
-  overview: d.overview, runtime: d.runtime, collectionId: d.collectionId, collectionName: d.collectionName, letterboxdUri,
+  overview: d.overview, runtime: d.runtime, collectionId: d.collectionId, collectionName: d.collectionName, letterboxdUri, genres: d.genres,
 });
 /** Pour un film d'une liste (collection, mot-clé) : sans durée ni collection, complétées si on l'ouvre plus tard. */
 export const workFieldsLite = (r: TmdbResult, collection: { id: number; name: string } | null = null) => ({

@@ -145,3 +145,29 @@ export interface TierList { id: string; sagaId: string; sagaName: string; name: 
 export interface TierItem { work: WorkSummary; tier: string | null; position: number; score: number; duels: number }
 export interface TierListDetail extends TierList { items: TierItem[]; duelsDone: number }
 export interface DuelPair { a: WorkSummary; b: WorkSummary; done: number; eligible: number }
+
+// ── bilan annuel ──
+export interface BilanFilm {
+  workId: string; title: string; year: number | null; posterPath: string | null; rating: number | null;
+  /** Visionnages dans l'année (revisionnages compris). */
+  viewings: number;
+  lastDate: string;
+}
+export interface Bilan {
+  year: number;
+  /** Années proposées : celles qui ont des visionnages datés, plus l'année en cours. */
+  years: number[];
+  films: number; viewings: number; rewatches: number;
+  /** Durée cumulée des visionnages, en minutes ; `noRuntime` = visionnages sans durée connue. */
+  minutes: number; noRuntime: number;
+  /** Moyenne des notes des films vus dans l'année (/10). */
+  average: number | null;
+  /** Genres les plus vus, comptés par visionnage. */
+  genres: { name: string; viewings: number }[];
+  /** Visionnages par mois (janvier = 0) ; `busiestMonth` de 1 à 12. */
+  months: number[]; busiestMonth: number | null;
+  /** Top 10 sur la note (pas sur le rang des duels). */
+  top: BilanFilm[];
+  /** Films dont TMDb complète encore genres ou durée : le bilan bougera un peu. */
+  completing: number;
+}

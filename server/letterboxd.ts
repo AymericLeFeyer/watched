@@ -176,7 +176,7 @@ export async function resolveRow(rowId: string, tmdbId: number | null): Promise<
 
 const fieldsOf = (d: MovieDetail, uri: string | null) => ({
   type: 'film' as const, tmdbId: d.tmdbId, title: d.title, originalTitle: d.originalTitle || null, year: d.year, posterPath: d.posterPath,
-  overview: d.overview, runtime: d.runtime, collectionId: d.collectionId, collectionName: d.collectionName, letterboxdUri: uri,
+  overview: d.overview, runtime: d.runtime, collectionId: d.collectionId, collectionName: d.collectionName, letterboxdUri: uri, genres: d.genres ?? null,
 });
 
 /**
