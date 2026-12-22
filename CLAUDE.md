@@ -37,7 +37,7 @@ ZIP d'export (lecteur ZIP maison, pas de dépendance) → films regroupés par t
 `GET/POST /api/export`, `GET /api/export/:id/csv`, `GET /api/tmdb/collections|keywords?q=`,
 `GET/POST /api/sagas`, `GET/PATCH/DELETE /api/sagas/:id`, `POST /api/sagas/:id/refresh`, `POST /api/sagas/:id/works {workId|tmdbId}`, `DELETE /api/sagas/:id/works/:workId`,
 `GET/POST /api/tierlists`, `GET/PATCH/DELETE /api/tierlists/:id`, `PUT /api/tierlists/:id/items/:workId {tier, index}`,
-`GET/POST /api/tierlists/:id/duel`, `POST /api/tierlists/:id/duel/undo|reset`, `POST /api/tierlists/:id/apply`. Pas d'auth : Pangolin (watched.lefeyer.fr) ou réseau local.
+`GET/POST /api/tierlists/:id/duel`, `POST /api/tierlists/:id/duel/undo|reset`, `POST /api/tierlists/:id/apply`, `GET /api/bilan?year=`, `GET /api/plex/accounts`. Pas d'auth : Pangolin (watched.lefeyer.fr) ou réseau local.
 
 ## Plex et Telegram (`server/plex.ts`)
 Plex (LXC 120, 192.168.68.86) → webhook en IP locale `http://192.168.68.87:3320/api/plex/webhook?token=PLEX_WEBHOOK_TOKEN`
@@ -46,9 +46,17 @@ sinon titre + année → visionnage `plex` du jour (Paris), un seul par jour →
 `Bearer NOTIFY_TOKEN` = AGENT_TOKEN du QG) envoie l'affiche et les boutons 1–10 / « à revoir » dans Loisirs ; le clic revient
 par le QG en `PATCH /api/works/:id`. Si le QG ne répond pas, le film reste « à noter » dans Watched.
 L'adresse complète du webhook est dans `~/Git/watched/.plex-webhook-url` (non versionné).
+Chaque compte qui envoie un événement est retenu (`plex_accounts`) : `GET /api/plex/accounts` donne son nom exact (Account.title)
+à mettre dans `PLEX_ACCOUNTS` de la stack, et dit s'il compte avec le filtre en place.
+
+## Bilan annuel (`server/bilan.ts`, page `/bilan/:year?`)
+Année civile (l'année en cours par défaut), visionnages **datés** de l'année seulement (revisionnages compris ; un « à revoir »
+sans date n'entre dans aucune année) : films, visionnages, heures, note moyenne, mois par mois, genres (par visionnage),
+top 10 sur la note (pas le rang des duels). `works.genres` (JSON, TMDb) ; genres et durées manquants demandés à TMDb en
+arrière-plan à l'ouverture du bilan (`completing`).
 
 ## Suite prévue
-- Bilan annuel.
+- Partage du bilan en image (pas pour l'instant).
 
 ## Déploiement
 Commit sur main puis `~/.claude/bin/ship ~/Git/watched` (pipeline Release → stack Dockhand `watched`, port 3320). `TMDB_TOKEN` dans l'env de la stack.

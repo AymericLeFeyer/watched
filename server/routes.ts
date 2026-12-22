@@ -13,7 +13,7 @@ import {
 } from './tierlists.ts';
 import { bilan } from './bilan.ts';
 import { applyImport, resolveRow, startImport } from './letterboxd.ts';
-import { scrobble, type PlexPayload } from './plex.ts';
+import { plexAccounts, scrobble, type PlexPayload } from './plex.ts';
 import { PLEX_TOKEN } from './config.ts';
 import { timingSafeEqual } from 'node:crypto';
 import type { Health, MatchStatus } from '../shared/types.ts';
@@ -226,5 +226,8 @@ route('POST', '/api/plex/webhook', async ({ body, query }) => {
   if (!PLEX_TOKEN || !sameToken(query.get('token') ?? '', PLEX_TOKEN)) throw new HttpError(401, 'Jeton du webhook Plex invalide');
   const r = await scrobble(body as PlexPayload);
   if (r.done) console.log(`Plex : ${r.title}${r.duplicate ? ' (déjà noté aujourd’hui)' : ' → à noter'}`);
+  else if (r.reason.startsWith('compte ignoré')) console.log(`Plex : ${r.reason}`);
   return r;
 });
+/** Les comptes Plex vus par le webhook (nom exact pour PLEX_ACCOUNTS) et le filtre en place. */
+route('GET', '/api/plex/accounts', () => plexAccounts());

@@ -6,7 +6,7 @@ import { matchFilm, movieDetail, workFields } from './tmdb.ts';
 
 export interface PlexPayload {
   event?: string;
-  Account?: { title?: string };
+  Account?: { id?: number; title?: string };
   Metadata?: { type?: string; title?: string; originalTitle?: string; year?: number; Guid?: { id?: string }[] };
 }
 export type ScrobbleResult = { done: false; reason: string } | { done: true; workId: string; title: string; duplicate: boolean };
@@ -14,12 +14,33 @@ export type ScrobbleResult = { done: false; reason: string } | { done: true; wor
 /** Date du jour à Paris (un film fini à 0 h 30 compte pour ce jour-là, comme sur Letterboxd). */
 export const parisDay = (d = new Date()) => d.toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' });
 
+/** Un compte de PLEX_ACCOUNTS (vide = tous). */
+export const countedAccount = (title: string | undefined): boolean => !PLEX_ACCOUNTS.length || PLEX_ACCOUNTS.includes((title ?? '').toLowerCase());
+
+/** Retient chaque compte qui envoie un événement : son nom exact (Account.title) est celui à mettre dans PLEX_ACCOUNTS. */
+function seen(p: PlexPayload): void {
+  const title = p.Account?.title;
+  if (!title) return;
+  db.prepare(`INSERT INTO plex_accounts (title, account_id, events, last_event, last_at, counted) VALUES (?, ?, 1, ?, ?, ?)
+      ON CONFLICT (title) DO UPDATE SET account_id = excluded.account_id, events = events + 1, last_event = excluded.last_event,
+      last_at = excluded.last_at, counted = excluded.counted`)
+    .run(title, typeof p.Account?.id === 'number' ? p.Account.id : null, p.event ?? null, new Date().toISOString(), countedAccount(title) ? 1 : 0);
+}
+export interface PlexAccount { title: string; accountId: number | null; events: number; lastEvent: string | null; lastAt: string; counted: boolean }
+export function plexAccounts(): { filter: string[]; accounts: PlexAccount[] } {
+  const rows = db.prepare('SELECT * FROM plex_accounts ORDER BY last_at DESC').all() as { title: string; account_id: number | null; events: number; last_event: string | null; last_at: string; counted: number }[];
+  return {
+    filter: PLEX_ACCOUNTS,
+    accounts: rows.map((r) => ({ title: r.title, accountId: r.account_id, events: r.events, lastEvent: r.last_event, lastAt: r.last_at, counted: countedAccount(r.title) })),
+  };
+}
+
 export async function scrobble(p: PlexPayload): Promise<ScrobbleResult> {
+  seen(p);
   if (p.event !== 'media.scrobble') return { done: false, reason: `événement ignoré : ${p.event ?? '?'}` };
   const m = p.Metadata;
   if (m?.type !== 'movie') return { done: false, reason: `pas un film : ${m?.type ?? '?'}` };
-  const account = (p.Account?.title ?? '').toLowerCase();
-  if (PLEX_ACCOUNTS.length && !PLEX_ACCOUNTS.includes(account)) return { done: false, reason: `compte ignoré : ${p.Account?.title}` };
+  if (!countedAccount(p.Account?.title)) return { done: false, reason: `compte ignoré : ${p.Account?.title}` };
 
   let tmdbId = Number(m.Guid?.map((g) => /^tmdb:\/\/(\d+)$/.exec(g.id ?? '')?.[1]).find(Boolean)) || null;
   if (!tmdbId) {

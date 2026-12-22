@@ -3,6 +3,10 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import zlib from 'node:zlib';
+import fs from 'node:fs';
+import os from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { spawn, type ChildProcess } from 'node:child_process';
 import type { AddressInfo } from 'node:net';
 import type { Bilan, ImportState, TmdbResult, WorkDetail, WorkSummary } from '../shared/types.ts';
@@ -22,6 +26,7 @@ const MOVIES: Movie[] = [
   { id: 24428, title: 'Avengers', original_title: 'The Avengers', release_date: '2012-04-25' },
   { id: 99999, title: 'Avengers : Secret Wars', original_title: 'Avengers: Secret Wars', release_date: '' },
   { id: 672, title: 'Harry Potter et la Chambre des secrets', original_title: 'Harry Potter and the Chamber of Secrets', release_date: '2002-11-13', collection: { id: 1241, name: 'Harry Potter - Saga' } },
+  { id: 3001, title: 'Film sans durée', original_title: 'No Runtime', release_date: '2011-01-01' }, // TMDb répond runtime 0
 ];
 const MCU = [1726, 1724, 24428, 99999];
 const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '');
@@ -52,7 +57,7 @@ const tmdb = http.createServer((req, res) => {
   const movie = m && MOVIES.find((x) => x.id === Number(m[1]));
   if (movie) {
     const genres = movie.id === 2001 ? [{ id: 18, name: 'Drame' }, { id: 878, name: 'Science-Fiction' }] : [{ id: 878, name: 'Science-Fiction' }];
-    return send(200, { ...raw(movie), runtime: movie.id === 2001 ? 90 : 120, belongs_to_collection: movie.collection ?? null, genres });
+    return send(200, { ...raw(movie), runtime: movie.id === 3001 ? 0 : movie.id === 2001 ? 90 : 120, belongs_to_collection: movie.collection ?? null, genres });
   }
   send(404, {});
 });
@@ -368,6 +373,14 @@ test('webhook Plex : film fini → visionnage Plex du jour, « à noter », Vid�
   // un épisode, une pause : ignorés
   assert.equal(((await (await send({ event: 'media.scrobble', Metadata: { type: 'episode', title: 'Pilote' } })).json()) as { done: boolean }).done, false);
   assert.equal(((await (await send({ event: 'media.pause', Metadata: { type: 'movie', title: 'Avengers' } })).json()) as { done: boolean }).done, false);
+  // un autre compte, filtre vide : il compte ; chaque compte est retenu avec son nom exact pour PLEX_ACCOUNTS
+  await send({ event: 'media.play', Account: { id: 1, title: 'AyLabs' }, Metadata: { type: 'movie', title: 'Avengers' } });
+  const acc = await call<{ filter: string[]; accounts: { title: string; accountId: number | null; events: number; counted: boolean }[] }>('GET', '/api/plex/accounts');
+  assert.deepEqual(acc.filter, []);
+  assert.deepEqual(acc.accounts.map((a) => a.title).sort(), ['AyLabs', 'aylabs']);
+  assert.equal(acc.accounts.find((a) => a.title === 'aylabs')!.events, 3);
+  assert.equal(acc.accounts.find((a) => a.title === 'AyLabs')!.accountId, 1);
+  assert.ok(acc.accounts.every((a) => a.counted));
   // noter depuis Telegram = la même route que la fiche
   w = await call<WorkDetail>('PATCH', `/api/works/${r.workId}`, { rating: 8 });
   assert.equal(w.state, 'note');
@@ -383,7 +396,7 @@ test('bilan annuel : visionnages datés de l’année, revisionnages compris, he
   const b = await call<Bilan>('GET', '/api/bilan?year=2015');
   assert.equal(b.films, 2);
   assert.equal(b.viewings, 3);
-  assert.equal(b.rewatches, 1);
+  assert.equal(b.rewatches, 2, 'Solaris revu dans l’année + Dune, déjà vu avant (import) : marqué revu');
   assert.equal(b.minutes, 90 * 2 + 120);
   assert.deepEqual(b.genres, [{ name: 'Science-Fiction', viewings: 3 }, { name: 'Drame', viewings: 2 }]);
   assert.equal(b.busiestMonth, 3);
@@ -409,4 +422,60 @@ test('bilan : les films sans genres ni durée (ajoutés par une saga) sont compl
   const b = await call<Bilan>('GET', '/api/bilan?year=2013');
   assert.equal(b.minutes, 120);
   assert.deepEqual(b.genres, [{ name: 'Science-Fiction', viewings: 1 }]);
+});
+
+test('bilan : un film dont TMDb ne connaît pas la durée ne relance pas le complément sans fin', async () => {
+  const w = await call<WorkDetail>('POST', '/api/works', { tmdbId: 3001, seen: 'date', date: '2012-02-02' });
+  await call('POST', `/api/works/${w.id}/viewings`, { date: '2012-02-03' });
+  await call('GET', '/api/bilan?year=2012');
+  await until(async () => (await call<Bilan>('GET', '/api/bilan?year=2012')).completing === 0);
+  const b = await call<Bilan>('GET', '/api/bilan?year=2012');
+  assert.equal(b.minutes, 0);
+  assert.equal(b.noRuntime, 2, 'compté par visionnage');
+  assert.equal(b.films, 1);
+  assert.equal(b.average, null, 'aucune note');
+  assert.deepEqual(b.top, []);
+});
+
+test('bilan : bornes de l’année civile, et une année aberrante (faute de saisie) n’est pas proposée', async () => {
+  const w = await call<WorkDetail>('POST', '/api/works', { tmdbId: 27205, seen: 'date', date: '2008-01-01' });
+  for (const date of ['2008-12-31', '2007-12-31', '2009-01-01', '0202-05-05']) await call('POST', `/api/works/${w.id}/viewings`, { date });
+  const b = await call<Bilan>('GET', '/api/bilan?year=2008');
+  assert.equal(b.viewings, 2);
+  assert.equal(b.months[0], 1);
+  assert.equal(b.months[11], 1);
+  assert.equal(b.busiestMonth, 1, 'à égalité, le premier mois');
+  assert.ok(b.years.every((y) => y >= 1900), `années proposées : ${b.years.join(', ')}`);
+  assert.deepEqual(b.years, [...b.years].sort((x, y) => y - x));
+});
+
+test('migration : une base d’avant le bilan garde ses films, sans genres jusqu’au complément', async () => {
+  const dir = fs.mkdtempSync(join(os.tmpdir(), 'watched-'));
+  const file = join(dir, 'watched.db');
+  const port = 34000 + Math.floor(Math.random() * 1000);
+  const url = `http://127.0.0.1:${port}`;
+  const boot = async (): Promise<ChildProcess> => {
+    const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/index.ts'], {
+      env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DB_FILE: file, TMDB_TOKEN: '' }, stdio: 'ignore',
+    });
+    await until(async () => fetch(url + '/healthz').then((r) => r.ok, () => false));
+    return child;
+  };
+  const stop = (child: ChildProcess) => new Promise<void>((ok) => { child.once('exit', () => ok()); child.kill(); });
+  try {
+    await stop(await boot());
+    // retour au schéma d'avant la migration 3 (et les suivantes), avec une fiche dedans
+    const old = new DatabaseSync(file);
+    old.exec(`DROP TABLE IF EXISTS plex_accounts; ALTER TABLE works DROP COLUMN genres; PRAGMA user_version = 2;
+      INSERT INTO works (id, tmdb_id, title, year, runtime, rating, created_at, updated_at) VALUES ('w1', 27205, 'Inception', 2010, 148, 9, 'x', 'x');
+      INSERT INTO viewings (id, work_id, date, source, created_at) VALUES ('v1', 'w1', '2019-06-01', 'manuel', 'x');`);
+    old.close();
+    const child = await boot();
+    const b = await (await fetch(url + '/api/bilan?year=2019')).json() as Bilan;
+    await stop(child);
+    assert.equal(b.films, 1);
+    assert.equal(b.minutes, 148);
+    assert.deepEqual(b.genres, []);
+    assert.equal(b.completing, 0, 'sans jeton TMDb, la page ne se recharge pas en boucle');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

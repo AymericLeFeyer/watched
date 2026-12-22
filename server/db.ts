@@ -60,6 +60,10 @@ const MIGRATIONS = [
    );`,
   // genres TMDb (JSON, noms en français) pour le bilan ; NULL = pas encore demandés à TMDb
   `ALTER TABLE works ADD COLUMN genres TEXT;`,
+  // les comptes Plex vus par le webhook : leur nom exact sert à remplir PLEX_ACCOUNTS
+  `CREATE TABLE plex_accounts (
+     title TEXT PRIMARY KEY, account_id INTEGER, events INTEGER NOT NULL DEFAULT 0, last_event TEXT, last_at TEXT NOT NULL, counted INTEGER NOT NULL
+   );`,
 ];
 const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
 for (let v = version; v < MIGRATIONS.length; v++) {
