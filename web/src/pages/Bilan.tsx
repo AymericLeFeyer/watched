@@ -50,8 +50,8 @@ export function Bilan() {
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="Films vus" value={data.films} color="var(--hud)" sub={data.rewatches ? `${plural(data.viewings, 'visionnage')} dont ${plural(data.rewatches, 'revisionnage')}` : plural(data.viewings, 'visionnage')} />
-        <Stat label="Heures devant l’écran" value={hours} unit="h" sub={`${data.minutes % 60} min de plus${data.noRuntime ? ` · ${plural(data.noRuntime, 'film')} sans durée` : ''}`} />
-        <Stat label="Mois le plus chargé" value={data.busiestMonth ? MONTHS_LONG[data.busiestMonth - 1] : '—'}
+        <Stat label="Heures d’écran" value={hours} unit="h" sub={`${data.minutes % 60} min de plus${data.noRuntime ? ` · ${plural(data.noRuntime, 'visionnage')} sans durée` : ''}`} />
+        <Stat label="Mois record" value={data.busiestMonth ? MONTHS_LONG[data.busiestMonth - 1] : '—'}
           sub={data.busiestMonth ? plural(data.months[data.busiestMonth - 1]!, 'visionnage') : undefined} />
         <Stat label="Note moyenne" value={data.average === null ? '—' : data.average.toLocaleString('fr-FR')} unit={data.average === null ? undefined : '/10'} />
       </div>
@@ -62,7 +62,7 @@ export function Bilan() {
             {data.months.map((n, i) => (
               <div key={i} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1" title={`${MONTHS_LONG[i]} : ${plural(n, 'visionnage')}`}>
                 <span className="num text-[11px] text-muted">{n || ''}</span>
-                <div className={cx('w-full rounded-t', i + 1 === data.busiestMonth ? 'bg-hud' : 'bg-hud/35')} style={{ height: `${(n / maxMonth) * 100}%`, minHeight: n ? 3 : 0 }} />
+                <div className={cx('w-full rounded-t', i + 1 === data.busiestMonth ? 'bg-hud' : 'bg-hud/35')} style={{ height: `calc((100% - 2.75rem) * ${n / maxMonth})`, minHeight: n ? 3 : 0 }} />
                 <span className="text-[10px] text-muted">{MONTHS[i]}</span>
               </div>
             ))}
