@@ -25,9 +25,15 @@ const MOVIES: Movie[] = [
 ];
 const MCU = [1726, 1724, 24428, 99999];
 const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '');
+const notified: Record<string, unknown>[] = [];
 const tmdb = http.createServer((req, res) => {
   const url = new URL(req.url!, 'http://x');
   const send = (code: number, data: unknown) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(data)); };
+  if (url.pathname === '/notify') {
+    let b = ''; req.on('data', (c) => { b += c; });
+    req.on('end', () => { notified.push({ ...JSON.parse(b), auth: req.headers.authorization }); send(200, { ok: true }); });
+    return;
+  }
   if (url.searchParams.get('api_key') !== 'cle') return send(401, {});
   const raw = (m: Movie) => ({ id: m.id, title: m.title, original_title: m.original_title, release_date: m.release_date, poster_path: `/p${m.id}.jpg`, overview: '', popularity: 1 });
   if (url.pathname === '/search/movie') {
@@ -84,7 +90,7 @@ before(async () => {
   const port = 33000 + Math.floor(Math.random() * 1000);
   base = `http://127.0.0.1:${port}`;
   server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/index.ts'], {
-    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DB_FILE: ':memory:', TMDB_TOKEN: 'cle', TMDB_URL: tmdbUrl },
+    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DB_FILE: ':memory:', TMDB_TOKEN: 'cle', TMDB_URL: tmdbUrl, PLEX_WEBHOOK_TOKEN: 'plexsecret', NOTIFY_URL: `${tmdbUrl}/notify`, NOTIFY_TOKEN: 'qg' },
     stdio: 'inherit',
   });
   await until(async () => fetch(base + '/healthz').then((r) => r.ok, () => false));
@@ -329,4 +335,37 @@ test('suppression en lot : les films partent, « exported » signale ceux déjà
   assert.equal(r.deleted, 2);
   const after = await call<WorkSummary[]>('GET', '/api/works');
   assert.ok(!after.some((w) => w.id === a.id || w.id === sol.id));
+});
+
+test('webhook Plex : film fini → visionnage Plex du jour, « à noter », Vidéothécaire prévenu ; une seule fois', async () => {
+  const send = (payload: unknown, token = 'plexsecret') => {
+    const b = 'plexBOUNDARY';
+    const body = `--${b}\r\nContent-Disposition: form-data; name="payload"\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(payload)}\r\n`
+      + `--${b}\r\nContent-Disposition: form-data; name="thumb"; filename="poster.jpg"\r\nContent-Type: image/jpeg\r\n\r\n\xff\xd8\xff\r\n--${b}--\r\n`;
+    return fetch(`${base}/api/plex/webhook?token=${token}`, { method: 'POST', headers: { 'content-type': `multipart/form-data; boundary=${b}` }, body });
+  };
+  const movie = (extra: object) => ({ event: 'media.scrobble', Account: { title: 'aylabs' }, Metadata: { type: 'movie', ...extra } });
+  assert.equal((await send(movie({ title: 'Avengers', Guid: [{ id: 'tmdb://24428' }] }), 'faux')).status, 401);
+  const r = await (await send(movie({ title: 'Avengers', year: 2012, Guid: [{ id: 'imdb://tt0848228' }, { id: 'tmdb://24428' }] }))).json() as { done: boolean; workId: string; duplicate: boolean };
+  assert.ok(r.done && !r.duplicate);
+  let w = await call<WorkDetail>('GET', `/api/works/${r.workId}`);
+  assert.equal(w.state, 'a_noter');
+  assert.ok(w.viewingList.some((v) => v.source === 'plex' && v.date !== null));
+  await until(async () => notified.length === 1);
+  assert.equal(notified[0]!.workId, r.workId);
+  assert.equal(notified[0]!.auth, 'Bearer qg');
+  // le même scrobble renvoyé : rien de plus
+  const again = await (await send(movie({ title: 'Avengers', Guid: [{ id: 'tmdb://24428' }] }))).json() as { duplicate: boolean };
+  assert.ok(again.duplicate);
+  w = await call<WorkDetail>('GET', `/api/works/${r.workId}`);
+  assert.equal(w.viewingList.filter((v) => v.source === 'plex').length, 1);
+  // sans identifiant TMDb : recherche par titre + année
+  const byTitle = await (await send(movie({ title: 'Iron Man', year: 2008 }))).json() as { done: boolean };
+  assert.ok(byTitle.done);
+  // un épisode, une pause : ignorés
+  assert.equal(((await (await send({ event: 'media.scrobble', Metadata: { type: 'episode', title: 'Pilote' } })).json()) as { done: boolean }).done, false);
+  assert.equal(((await (await send({ event: 'media.pause', Metadata: { type: 'movie', title: 'Avengers' } })).json()) as { done: boolean }).done, false);
+  // noter depuis Telegram = la même route que la fiche
+  w = await call<WorkDetail>('PATCH', `/api/works/${r.workId}`, { rating: 8 });
+  assert.equal(w.state, 'note');
 });

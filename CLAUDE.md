@@ -30,7 +30,7 @@ ZIP d'export (lecteur ZIP maison, pas de dépendance) → films regroupés par t
 `exported_at` = date de l'import (déjà sur Letterboxd), sans doubler une date déjà connue. Pas d'API Letterboxd, pas de navigateur simulé.
 
 ## API
-`GET /api/health`, `GET/POST /api/works`, `GET/PATCH/DELETE /api/works/:id`, `POST /api/works/rewatch {ids, on}`, `POST /api/works/delete {ids}`,
+`GET /api/health`, `GET/POST /api/works`, `GET/PATCH/DELETE /api/works/:id`, `POST /api/works/rewatch {ids, on}`, `POST /api/works/delete {ids}`, `POST /api/plex/webhook?token=` (multipart Plex),
 `POST /api/works/:id/viewings`, `PATCH/DELETE /api/viewings/:id`, `GET /api/tmdb/search?q=`,
 `POST /api/import/letterboxd {zip: base64}`, `GET /api/import`, `GET /api/import/:id?status=`, `POST /api/import/rows/:id {tmdbId|null}`,
 `POST /api/import/:id/apply`, `DELETE /api/import/:id`, `POST /api/works/:id/relink`,
@@ -39,9 +39,15 @@ ZIP d'export (lecteur ZIP maison, pas de dépendance) → films regroupés par t
 `GET/POST /api/tierlists`, `GET/PATCH/DELETE /api/tierlists/:id`, `PUT /api/tierlists/:id/items/:workId {tier, index}`,
 `GET/POST /api/tierlists/:id/duel`, `POST /api/tierlists/:id/duel/undo|reset`, `POST /api/tierlists/:id/apply`. Pas d'auth : Pangolin (watched.lefeyer.fr) ou réseau local.
 
+## Plex et Telegram (`server/plex.ts`)
+Plex (LXC 120, 192.168.68.86) → webhook en IP locale `http://192.168.68.87:3320/api/plex/webhook?token=PLEX_WEBHOOK_TOKEN`
+(formulaire multipart, champ `payload`). `media.scrobble` d'un film (`PLEX_ACCOUNTS` facultatif) → film trouvé par `tmdb://` du Guid,
+sinon titre + année → visionnage `plex` du jour (Paris), un seul par jour → « à noter » → `NOTIFY_URL` (le Vidéothécaire du QG,
+`Bearer NOTIFY_TOKEN` = AGENT_TOKEN du QG) envoie l'affiche et les boutons 1–10 / « à revoir » dans Loisirs ; le clic revient
+par le QG en `PATCH /api/works/:id`. Si le QG ne répond pas, le film reste « à noter » dans Watched.
+L'adresse complète du webhook est dans `~/Git/watched/.plex-webhook-url` (non versionné).
+
 ## Suite prévue
-- Plex (webhook `media.scrobble` → visionnage `plex`, `pending = a_noter`) + Telegram via le Vidéothécaire du QG (boutons de note, sujet Loisirs).
-  **Watched est derrière Pangolin (VPN)** : le webhook doit venir du serveur Plex lui-même, en IP locale (`http://192.168.68.87:3320/api/…`), ou passer par une route Pangolin ouverte protégée par jeton.
 - Bilan annuel.
 
 ## Déploiement

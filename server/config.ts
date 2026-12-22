@@ -16,4 +16,12 @@ export const TMDB_TOKEN = process.env.TMDB_TOKEN || '';
 export const TMDB_URL = (process.env.TMDB_URL || 'https://api.themoviedb.org/3').replace(/\/$/, '');
 export const TMDB_LANG = process.env.TMDB_LANG || 'fr-FR';
 
+/** Webhook Plex : jeton à mettre dans l'adresse (`?token=`). Sans lui, le webhook est refusé. */
+export const PLEX_TOKEN = process.env.PLEX_WEBHOOK_TOKEN || '';
+/** Comptes Plex dont les visionnages comptent (noms séparés par des virgules) ; vide = tous. */
+export const PLEX_ACCOUNTS = (process.env.PLEX_ACCOUNTS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+/** Où prévenir qu'un film est à noter (le Vidéothécaire du QG) : adresse et jeton. */
+export const NOTIFY_URL = process.env.NOTIFY_URL || '';
+export const NOTIFY_TOKEN = process.env.NOTIFY_TOKEN || '';
+
 if (DB_FILE !== ':memory:') fs.mkdirSync(path.dirname(DB_FILE), { recursive: true });

@@ -12,6 +12,13 @@ services:
       PUBLIC_URL: ${PUBLIC_URL:-https://watched.lefeyer.fr}
       # TMDb (affiches, années, collections) : jeton de lecture v4 ou clé v3, dans l'env de la stack.
       TMDB_TOKEN: ${TMDB_TOKEN:-}
+      # Plex : le webhook (Paramètres → Webhooks) appelle http://192.168.68.87:3320/api/plex/webhook?token=… ;
+      # PLEX_ACCOUNTS (facultatif) : les comptes Plex dont les films comptent, séparés par des virgules.
+      PLEX_WEBHOOK_TOKEN: ${PLEX_WEBHOOK_TOKEN:-}
+      PLEX_ACCOUNTS: ${PLEX_ACCOUNTS:-}
+      # Le Vidéothécaire du QG (même hôte) : il demande la note sur Telegram. NOTIFY_TOKEN = AGENT_TOKEN du QG.
+      NOTIFY_URL: ${NOTIFY_URL:-http://192.168.68.87:3280/api/agent/videothecaire/vu}
+      NOTIFY_TOKEN: ${NOTIFY_TOKEN:-}
     volumes:
       - watched-data:/app/data
     ports:

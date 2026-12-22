@@ -31,11 +31,24 @@ export function readBody(req: IncomingMessage): Promise<Body> {
     req.on('data', (c: Buffer) => { size += c.length; if (size > 15e6) { reject(new HttpError(413, 'Corps trop gros')); req.destroy(); } else chunks.push(c); });
     req.on('end', () => {
       let v: unknown;
-      try { v = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : {}; } catch { return reject(bad('JSON invalide')); }
+      const raw = Buffer.concat(chunks);
+      const boundary = /multipart\/form-data;.*boundary="?([^";]+)"?/i.exec(req.headers['content-type'] ?? '')?.[1];
+      try { v = boundary ? multipartJson(raw, boundary) : chunks.length ? JSON.parse(raw.toString()) : {}; } catch { return reject(bad('JSON invalide')); }
       if (!isPlainObject(v)) return reject(bad('Le corps doit être un objet JSON'));
       resolve(v);
     });
   });
+}
+
+/** Formulaire multipart (webhooks Plex) : le champ `payload` porte le JSON ; les autres (l'affiche) sont ignorés. */
+function multipartJson(raw: Buffer, boundary: string): unknown {
+  for (const part of raw.toString('latin1').split(`--${boundary}`)) {
+    const head = part.indexOf('\r\n\r\n');
+    if (head < 0 || !/name="payload"/i.test(part.slice(0, head))) continue;
+    const value = Buffer.from(part.slice(head + 4).replace(/\r\n$/, ''), 'latin1').toString('utf8');
+    return JSON.parse(value);
+  }
+  return {};
 }
 
 export const isPlainObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);

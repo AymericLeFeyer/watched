@@ -1,6 +1,6 @@
 // L'API : œuvres, visionnages, recherche TMDb, import Letterboxd.
 import { z } from 'zod';
-import { route, parse, fields, notFound, bad, Raw } from './http.ts';
+import { route, parse, fields, notFound, bad, Raw, HttpError } from './http.ts';
 import {
   addViewing, deleteViewing, deleteWork, deleteWorks, findByTmdb, getImport, getViewing, getWork, importRows, insertWork, lastImport,
   listNames, listWorks, markRewatch, updateViewing, updateWork, workIdsByTmdb, deleteImport, relinkWork, ensureWork,
@@ -12,6 +12,9 @@ import {
   applyRanking, createTierList, deleteTierList, getTierList, listTierLists, nextDuel, placeItem, recordDuel, resetDuels, tiersOf, undoDuel, updateTierList,
 } from './tierlists.ts';
 import { applyImport, resolveRow, startImport } from './letterboxd.ts';
+import { scrobble, type PlexPayload } from './plex.ts';
+import { PLEX_TOKEN } from './config.ts';
+import { timingSafeEqual } from 'node:crypto';
 import type { Health, MatchStatus } from '../shared/types.ts';
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date attendue au format AAAA-MM-JJ');
@@ -212,3 +215,13 @@ route('POST', '/api/tierlists/:id/duel/undo', ({ params }) => { undoDuel(params.
 route('POST', '/api/tierlists/:id/duel/reset', ({ params }) => { resetDuels(params.id!); return getTierList(params.id!); });
 route('POST', '/api/tierlists/:id/apply', ({ params }) => { applyRanking(params.id!); return getTierList(params.id!); });
 
+
+// ── Plex ──
+const sameToken = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+/** Webhook de Plex (Paramètres → Webhooks) : `…/api/plex/webhook?token=PLEX_WEBHOOK_TOKEN`. */
+route('POST', '/api/plex/webhook', async ({ body, query }) => {
+  if (!PLEX_TOKEN || !sameToken(query.get('token') ?? '', PLEX_TOKEN)) throw new HttpError(401, 'Jeton du webhook Plex invalide');
+  const r = await scrobble(body as PlexPayload);
+  if (r.done) console.log(`Plex : ${r.title}${r.duplicate ? ' (déjà noté aujourd’hui)' : ' → à noter'}`);
+  return r;
+});
