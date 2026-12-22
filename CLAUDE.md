@@ -30,7 +30,7 @@ ZIP d'export (lecteur ZIP maison, pas de dépendance) → films regroupés par t
 `exported_at` = date de l'import (déjà sur Letterboxd), sans doubler une date déjà connue. Pas d'API Letterboxd, pas de navigateur simulé.
 
 ## API
-`GET /api/health`, `GET/POST /api/works`, `GET/PATCH/DELETE /api/works/:id`, `POST /api/works/rewatch {ids, on}`,
+`GET /api/health`, `GET/POST /api/works`, `GET/PATCH/DELETE /api/works/:id`, `POST /api/works/rewatch {ids, on}`, `POST /api/works/delete {ids}`,
 `POST /api/works/:id/viewings`, `PATCH/DELETE /api/viewings/:id`, `GET /api/tmdb/search?q=`,
 `POST /api/import/letterboxd {zip: base64}`, `GET /api/import`, `GET /api/import/:id?status=`, `POST /api/import/rows/:id {tmdbId|null}`,
 `POST /api/import/:id/apply`, `DELETE /api/import/:id`, `POST /api/works/:id/relink`,

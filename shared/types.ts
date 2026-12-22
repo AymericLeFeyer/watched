@@ -61,6 +61,8 @@ export interface Work {
 
 export interface WorkSummary extends Work {
   viewings: number;
+  /** visionnages déjà envoyés à Letterboxd */
+  exported: number;
   lastViewed: string | null;
 }
 

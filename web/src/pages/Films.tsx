@@ -1,8 +1,9 @@
 // Mes films : recherche (titre, sans accents), filtre par état (dans l'adresse), tri, et sélection pour passer
-// plusieurs films « à revoir » d'un coup (ex. toute une saga).
+// plusieurs films « à revoir » d'un coup (ex. toute une saga) ou les supprimer.
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { CheckSquare, History, Plus, Search, Square, X } from 'lucide-react';
+import { CheckSquare, History, Plus, Search, Square, Trash2, X } from 'lucide-react';
+import { toast } from 'sonner';
 import { Empty, PageHeader, Panel, Segmented, cx } from 'vibe-design';
 import type { State, WorkSummary } from '@shared/types';
 import { STATES, STATE_LABEL } from '@shared/types';
@@ -23,7 +24,7 @@ export function Films() {
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<Sort>('recent');
   const [selected, setSelected] = useState<Set<string> | null>(null);
-  const { rewatch } = useWorkActions();
+  const { rewatch, removeMany } = useWorkActions();
   const state = params.get('etat') as State | null;
   const counts = useMemo(() => Object.fromEntries(STATES.map((s) => [s, works?.filter((w) => w.state === s).length ?? 0])) as Record<State, number>, [works]);
 
@@ -73,7 +74,15 @@ export function Films() {
         <div className="sticky top-2 z-10 flex flex-wrap items-center gap-2 rounded-lg border border-warn/40 bg-panel px-3 py-2 text-sm shadow-lg">
           <span className="num">{selected.size}</span> sélectionné{selected.size > 1 ? 's' : ''}
           <button type="button" className="btn" onClick={() => setSelected(new Set(shown.map((w) => w.id)))}>Tout ce qui est affiché ({shown.length})</button>
-          <button type="button" className="btn btn-primary ml-auto" disabled={!selected.size || rewatch.isPending}
+          <button type="button" className="btn ml-auto text-bad" disabled={!selected.size || removeMany.isPending} onClick={() => {
+            const ids = [...selected];
+            const onLb = (works ?? []).filter((w) => selected.has(w.id) && w.exported > 0).length;
+            const n = ids.length;
+            if (!confirm(`Supprimer définitivement ${n} film${n > 1 ? 's' : ''} de Watched, avec note${n > 1 ? 's' : ''}, critique${n > 1 ? 's' : ''} et visionnages ?`
+              + (onLb ? `\n\n${onLb} ${onLb > 1 ? 'sont' : 'est'} déjà sur Letterboxd : ${onLb > 1 ? 'ils y resteront' : 'il y restera'}, à retirer à la main là-bas.` : ''))) return;
+            removeMany.mutate(ids, { onSuccess: (r) => { setSelected(null); toast.success(`${r.deleted} film${r.deleted > 1 ? 's' : ''} supprimé${r.deleted > 1 ? 's' : ''}`); } });
+          }}><Trash2 size={14} /> Supprimer</button>
+          <button type="button" className="btn btn-primary" disabled={!selected.size || rewatch.isPending}
             onClick={() => rewatch.mutate({ ids: [...selected], on: true }, { onSuccess: () => setSelected(null) })}>
             <History size={14} /> Passer en « À revoir »
           </button>

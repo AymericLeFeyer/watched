@@ -318,3 +318,15 @@ test('tier list MCU : vus seulement, rangement à la main, duels sans les « à 
   // la note ne bouge pas
   assert.equal((await call<WorkDetail>('GET', `/api/works/${av!.id}`)).rating, 9);
 });
+
+test('suppression en lot : les films partent, « exported » signale ceux déjà sur Letterboxd', async () => {
+  const works = await call<WorkSummary[]>('GET', '/api/works');
+  const sol = works.find((w) => w.exported > 0)!;
+  assert.ok(sol, 'un film importé de Letterboxd y est déjà');
+  assert.ok(works.some((w) => w.viewings > 0 && w.exported === 0), 'un film jamais exporté');
+  const a = await call<WorkDetail>('POST', '/api/works', { tmdbId: 1724, seen: 'forgot' });
+  const r = await call<{ deleted: number }>('POST', '/api/works/delete', { ids: [a.id, sol.id] });
+  assert.equal(r.deleted, 2);
+  const after = await call<WorkSummary[]>('GET', '/api/works');
+  assert.ok(!after.some((w) => w.id === a.id || w.id === sol.id));
+});

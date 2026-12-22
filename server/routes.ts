@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import { route, parse, fields, notFound, bad, Raw } from './http.ts';
 import {
-  addViewing, deleteViewing, deleteWork, findByTmdb, getImport, getViewing, getWork, importRows, insertWork, lastImport,
+  addViewing, deleteViewing, deleteWork, deleteWorks, findByTmdb, getImport, getViewing, getWork, importRows, insertWork, lastImport,
   listNames, listWorks, markRewatch, updateViewing, updateWork, workIdsByTmdb, deleteImport, relinkWork, ensureWork,
 } from './db.ts';
 import { movieDetail, searchMovies, tmdbReady, workFields, searchCollections, searchKeywords } from './tmdb.ts';
@@ -76,6 +76,10 @@ route('PATCH', '/api/works/:id', ({ params, body }) => {
 route('DELETE', '/api/works/:id', ({ params }) => { deleteWork(params.id!); return { ok: true }; });
 
 /** Plusieurs films d'un coup en « à revoir » (ou l'inverse). */
+route('POST', '/api/works/delete', ({ body }) => {
+  const { ids } = parse(z.object({ ids: z.array(id).min(1).max(2000) }), body);
+  return { deleted: deleteWorks(ids) };
+});
 route('POST', '/api/works/rewatch', ({ body }) => {
   const { ids, on } = parse(z.object({ ids: z.array(id).min(1).max(2000), on: z.boolean().default(true) }), body);
   return { updated: markRewatch(ids, on) };

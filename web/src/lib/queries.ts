@@ -34,7 +34,8 @@ export function useWorkActions() {
   const addViewing = useMutation({ mutationFn: ({ id, date }: { id: string; date: string | null }) => api<WorkDetail>(`/api/works/${id}/viewings`, 'POST', { date }), onSuccess: refresh, onError });
   const updateViewing = useMutation({ mutationFn: ({ id, ...p }: { id: string; date?: string | null; rewatch?: boolean }) => api<WorkDetail>(`/api/viewings/${id}`, 'PATCH', p), onSuccess: refresh, onError });
   const removeViewing = useMutation({ mutationFn: (id: string) => api<WorkDetail>(`/api/viewings/${id}`, 'DELETE'), onSuccess: refresh, onError });
-  return { add, update, remove, rewatch, addViewing, updateViewing, removeViewing };
+  const removeMany = useMutation({ mutationFn: (ids: string[]) => api<{ deleted: number }>('/api/works/delete', 'POST', { ids }), onSuccess: refresh, onError });
+  return { add, update, remove, removeMany, rewatch, addViewing, updateViewing, removeViewing };
 }
 
 // ── import Letterboxd ──

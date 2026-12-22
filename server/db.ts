@@ -78,7 +78,7 @@ interface WorkRow {
   id: string; type: string; tmdb_id: number | null; title: string; original_title: string | null; year: number | null; poster_path: string | null;
   overview: string; runtime: number | null; collection_id: number | null; collection_name: string | null; letterboxd_uri: string | null;
   rating: number | null; review: string; pending: string | null; created_at: string; updated_at: string;
-  n_viewings: number; last_viewed: string | null;
+  n_viewings: number; n_exported: number; last_viewed: string | null;
 }
 
 /** L'état d'une œuvre : pas vu sans visionnage ; sinon ce qui attend (à revoir, à noter) ; sinon noté s'il y a une note. */
@@ -93,11 +93,12 @@ const toWork = (r: WorkRow): WorkSummary => ({
   id: r.id, type: r.type as WorkType, tmdbId: r.tmdb_id, title: r.title, originalTitle: r.original_title, year: r.year, posterPath: r.poster_path,
   overview: r.overview, runtime: r.runtime, collectionId: r.collection_id, collectionName: r.collection_name, letterboxdUri: r.letterboxd_uri,
   rating: r.rating, review: r.review, pending: (r.pending as Pending) ?? null, state: stateOf(r.n_viewings, (r.pending as Pending) ?? null, r.rating),
-  createdAt: r.created_at, updatedAt: r.updated_at, viewings: r.n_viewings, lastViewed: r.last_viewed,
+  createdAt: r.created_at, updatedAt: r.updated_at, viewings: r.n_viewings, exported: r.n_exported, lastViewed: r.last_viewed,
 });
 
 const SELECT_WORK = `SELECT w.*,
   (SELECT COUNT(*) FROM viewings v WHERE v.work_id = w.id) AS n_viewings,
+  (SELECT COUNT(*) FROM viewings v WHERE v.work_id = w.id AND v.exported_at IS NOT NULL) AS n_exported,
   (SELECT MAX(COALESCE(v.date, '')) FROM viewings v WHERE v.work_id = w.id) AS last_viewed
   FROM works w`;
 
@@ -163,6 +164,10 @@ export function markRewatch(ids: string[], on: boolean): number {
   });
 }
 export const deleteWork = (id: string): void => { db.prepare('DELETE FROM works WHERE id = ?').run(id); };
+export function deleteWorks(ids: string[]): number {
+  const del = db.prepare('DELETE FROM works WHERE id = ?');
+  return tx(() => ids.reduce((n, id) => n + Number(del.run(id).changes), 0));
+}
 
 // ── visionnages ──
 interface ViewingRow { id: string; work_id: string; date: string | null; source: string; rewatch: number; exported_at: string | null; created_at: string }
