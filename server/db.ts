@@ -29,6 +29,35 @@ const MIGRATIONS = [
    CREATE INDEX idx_import_rows ON import_rows (import_id, status);
    -- les listes Letterboxd importées : elles deviendront des sagas
    CREATE TABLE letterboxd_lists (name TEXT NOT NULL, position INTEGER NOT NULL, work_id TEXT NOT NULL REFERENCES works(id) ON DELETE CASCADE, PRIMARY KEY (name, work_id));`,
+  // exports CSV vers Letterboxd (gardés pour pouvoir les retélécharger), sagas, tier lists
+  `CREATE TABLE exports (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, rows INTEGER NOT NULL, csv TEXT NOT NULL);
+   ALTER TABLE viewings ADD COLUMN export_id TEXT REFERENCES exports(id) ON DELETE SET NULL;
+   -- la critique telle qu'elle est sur Letterboxd : elle ne repart que si elle a changé
+   ALTER TABLE works ADD COLUMN review_exported TEXT;
+   UPDATE works SET review_exported = review WHERE review != '' AND EXISTS (SELECT 1 FROM viewings v WHERE v.work_id = works.id AND v.source = 'letterboxd');
+   CREATE TABLE sagas (
+     id TEXT PRIMARY KEY, name TEXT NOT NULL, source TEXT NOT NULL, source_id TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+   );
+   CREATE TABLE saga_works (
+     saga_id TEXT NOT NULL REFERENCES sagas(id) ON DELETE CASCADE, work_id TEXT NOT NULL REFERENCES works(id) ON DELETE CASCADE,
+     position REAL NOT NULL, PRIMARY KEY (saga_id, work_id)
+   );
+   CREATE INDEX idx_saga_works_work ON saga_works (work_id);
+   -- les films retirés à la main d'une saga : « Mettre à jour » ne les remet pas
+   CREATE TABLE saga_removed (saga_id TEXT NOT NULL REFERENCES sagas(id) ON DELETE CASCADE, tmdb_id INTEGER NOT NULL, PRIMARY KEY (saga_id, tmdb_id));
+   CREATE TABLE tierlists (
+     id TEXT PRIMARY KEY, saga_id TEXT NOT NULL REFERENCES sagas(id) ON DELETE CASCADE, name TEXT NOT NULL, tiers TEXT NOT NULL,
+     include_rewatch INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+   );
+   CREATE TABLE tier_items (
+     tierlist_id TEXT NOT NULL REFERENCES tierlists(id) ON DELETE CASCADE, work_id TEXT NOT NULL REFERENCES works(id) ON DELETE CASCADE,
+     tier TEXT, position REAL NOT NULL DEFAULT 0, score REAL NOT NULL DEFAULT 1000, duels INTEGER NOT NULL DEFAULT 0,
+     PRIMARY KEY (tierlist_id, work_id)
+   );
+   CREATE TABLE duels (
+     id TEXT PRIMARY KEY, tierlist_id TEXT NOT NULL REFERENCES tierlists(id) ON DELETE CASCADE,
+     winner TEXT NOT NULL, loser TEXT NOT NULL, at TEXT NOT NULL
+   );`,
 ];
 const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
 for (let v = version; v < MIGRATIONS.length; v++) {
@@ -228,3 +257,40 @@ export function addToList(name: string, workId: string, position: number): void 
 export function listNames(): { name: string; films: number }[] {
   return db.prepare('SELECT name, COUNT(*) AS films FROM letterboxd_lists GROUP BY name ORDER BY name').all() as { name: string; films: number }[];
 }
+
+/**
+ * « Ce n'est pas le bon film » : la fiche prend un autre film TMDb en gardant note, critique et visionnages.
+ * Si ce film est déjà dans Watched, les deux fiches fusionnent (visionnages, sagas ; la note et la critique de la fiche
+ * corrigée l'emportent si elles existent). Renvoie l'id de la fiche qui reste.
+ */
+export function relinkWork(id: string, f: WorkFields): string {
+  return tx(() => {
+    const other = f.tmdbId !== null ? findByTmdb(f.tmdbId, f.type) : null;
+    if (other && other !== id) {
+      const src = getWork(id)!;
+      db.prepare('UPDATE viewings SET work_id = ? WHERE work_id = ?').run(other, id);
+      db.prepare('INSERT OR IGNORE INTO saga_works (saga_id, work_id, position) SELECT saga_id, ?, position FROM saga_works WHERE work_id = ?').run(other, id);
+      db.prepare('INSERT OR IGNORE INTO tier_items (tierlist_id, work_id, tier, position, score, duels) SELECT tierlist_id, ?, tier, position, score, duels FROM tier_items WHERE work_id = ?').run(other, id);
+      db.prepare('INSERT OR IGNORE INTO letterboxd_lists (name, position, work_id) SELECT name, position, ? FROM letterboxd_lists WHERE work_id = ?').run(other, id);
+      const patch: Parameters<typeof updateWork>[1] = {};
+      if (src.rating !== null) patch.rating = src.rating;
+      if (src.review) patch.review = src.review;
+      if (src.letterboxdUri) patch.letterboxdUri = src.letterboxdUri;
+      if (src.pending) patch.pending = src.pending;
+      updateWork(other, patch);
+      db.prepare('DELETE FROM works WHERE id = ?').run(id);
+      return other;
+    }
+    db.prepare(`UPDATE works SET type = ?, tmdb_id = ?, title = ?, original_title = ?, year = ?, poster_path = ?, overview = ?, runtime = ?,
+        collection_id = ?, collection_name = ?, updated_at = ? WHERE id = ?`)
+      .run(f.type, f.tmdbId, f.title, f.originalTitle, f.year, f.posterPath, f.overview, f.runtime, f.collectionId, f.collectionName, now(), id);
+    return id;
+  });
+}
+
+/** Les fiches d'un film TMDb : créée « pas vue » si elle n'existe pas (pour compléter une saga). */
+export function ensureWork(f: WorkFields): string {
+  return (f.tmdbId !== null ? findByTmdb(f.tmdbId, f.type) : null) ?? insertWork(f);
+}
+/** La critique actuelle est celle qui est sur Letterboxd (import, export). */
+export const markReviewOnLetterboxd = (id: string): void => { db.prepare('UPDATE works SET review_exported = review WHERE id = ?').run(id); };

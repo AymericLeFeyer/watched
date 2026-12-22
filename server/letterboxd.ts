@@ -4,7 +4,7 @@
 import zlib from 'node:zlib';
 import { HttpError } from './http.ts';
 import {
-  addToList, addViewing, createImport, findByTmdb, getImport, getWork, importDetail, importRows, insertWork, listViewings,
+  addToList, addViewing, markReviewOnLetterboxd, createImport, findByTmdb, getImport, getWork, importDetail, importRows, insertWork, listViewings,
   setImportPhase, setImportRow, tx, updateWork,
 } from './db.ts';
 import { matchFilm, movieDetail, type MovieDetail } from './tmdb.ts';
@@ -211,6 +211,8 @@ export function applyImport(importId: string): { films: number; viewings: number
         viewings++;
       }
       r.lists.forEach((l) => addToList(l, id, 0));
+      // seule une critique venue de Letterboxd y est déjà ; celle écrite dans Watched partira au prochain export
+      if (r.review && getWork(id)!.review === r.review) markReviewOnLetterboxd(id);
       films++;
     }
     setImportPhase(importId, 'done');

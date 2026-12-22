@@ -70,3 +70,41 @@ export async function matchFilm(name: string, year: number | null): Promise<{ st
   if (near.length === 1) return { status: 'matched', tmdbId: near[0]!.tmdbId, candidates };
   return { status: 'ambiguous', tmdbId: null, candidates };
 }
+
+/** Les champs d'une fiche Watched à partir de la fiche TMDb. */
+export const workFields = (d: MovieDetail, letterboxdUri: string | null = null) => ({
+  type: 'film' as const, tmdbId: d.tmdbId, title: d.title, originalTitle: d.originalTitle || null, year: d.year, posterPath: d.posterPath,
+  overview: d.overview, runtime: d.runtime, collectionId: d.collectionId, collectionName: d.collectionName, letterboxdUri,
+});
+/** Pour un film d'une liste (collection, mot-clé) : sans durée ni collection, complétées si on l'ouvre plus tard. */
+export const workFieldsLite = (r: TmdbResult, collection: { id: number; name: string } | null = null) => ({
+  type: 'film' as const, tmdbId: r.tmdbId, title: r.title, originalTitle: r.originalTitle || null, year: r.year, posterPath: r.posterPath,
+  overview: r.overview, runtime: null, collectionId: collection?.id ?? null, collectionName: collection?.name ?? null, letterboxdUri: null,
+});
+
+export interface Named { id: number; name: string }
+export async function searchCollections(query: string): Promise<Named[]> {
+  const r = await get<{ results: { id: number; name: string }[] }>('/search/collection', { query });
+  return r.results.map((c) => ({ id: c.id, name: c.name }));
+}
+export async function collectionParts(id: number): Promise<{ name: string; parts: TmdbResult[] }> {
+  const r = await get<{ name: string; parts: RawMovie[] }>(`/collection/${id}`);
+  return { name: r.name, parts: r.parts.map(toResult).filter((p) => p.year !== null) };
+}
+export async function searchKeywords(query: string): Promise<Named[]> {
+  const r = await get<{ results: { id: number; name: string }[] }>('/search/keyword', { query });
+  return r.results.map((k) => ({ id: k.id, name: k.name }));
+}
+/** Tous les films sortis d'un mot-clé TMDb (ex. « marvel cinematic universe (mcu) »), 10 pages au plus. */
+export async function keywordMovies(id: number): Promise<TmdbResult[]> {
+  const out: TmdbResult[] = [];
+  const today = new Date().toISOString().slice(0, 10);
+  for (let page = 1; page <= 10; page++) {
+    const r = await get<{ results: RawMovie[]; total_pages: number }>('/discover/movie', {
+      with_keywords: id, sort_by: 'primary_release_date.asc', 'primary_release_date.lte': today, page,
+    });
+    out.push(...r.results.map(toResult));
+    if (page >= r.total_pages) break;
+  }
+  return out;
+}

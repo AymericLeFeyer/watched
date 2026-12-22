@@ -17,7 +17,11 @@ Synthèse de cadrage d'origine : `~/Downloads/synthese-watched.md`.
   - nouveau visionnage → `pending = a_noter` (même un film noté : il faut confirmer ou changer la note) ;
   - donner une note (même la même) → `pending = null` : « à revoir » est un conseil, pas un blocage ;
   - « à revoir » en lot (`POST /api/works/rewatch`) : un film jamais vu y reçoit un visionnage sans date.
-- `letterboxd_lists` : les listes importées, futures sagas.
+- `letterboxd_lists` : les listes importées (source possible d'une saga).
+- `sagas` / `saga_works` / `saga_removed` (`server/sagas.ts`) : source `tmdb_collection` | `tmdb_keyword` (MCU = mot-clé « marvel cinematic universe (mcu) », pas de collection) | `letterboxd` | `perso`. À la création, `missingAs` : les films absents de Watched entrent `pas_vu` ou `a_revoir` (MCU : à revoir). Films à venir exclus (`primary_release_date.lte` = aujourd'hui). Retirer un film « pas vu » qui n'est dans aucune autre saga l'efface ; « Mettre à jour » ne remet pas les films retirés.
+- `tierlists` / `tier_items` / `duels` (`server/tierlists.ts`) : une tier list par saga (ou plusieurs), rangs S–D modifiables, réserve = `tier NULL`. Les films vus de la saga y entrent seuls. Duels : Elo (K = 32), le film qui a le moins combattu contre un score proche jamais affronté ; « à revoir » exclus sauf `include_rewatch` ; annuler = rejouer tous les duels ; « Répartir dans les rangs » coupe le classement en parts égales. Jamais de lien avec la note.
+- **Export** (`server/export.ts`) : visionnages jamais exportés des films **notés et sans `pending`** (« à noter » et « à revoir » attendent) ; note ÷ 2 ; critique jointe au visionnage le plus récent seulement si elle diffère de `works.review_exported` (celle déjà sur Letterboxd) ; CSV gardé dans `exports` pour le retélécharger. Modifier une note, une critique ou un visionnage déjà parti → `confirm()` dans la fiche (à refaire à la main sur Letterboxd).
+- « Ce n'est pas le bon film » : `POST /api/works/:id/relink {tmdbId}` (fusion si le film existe déjà).
 
 ## Import Letterboxd (`server/letterboxd.ts`)
 ZIP d'export (lecteur ZIP maison, pas de dépendance) → films regroupés par titre + année (watched, ratings, diary, reviews, lists/*.csv)
@@ -29,12 +33,16 @@ ZIP d'export (lecteur ZIP maison, pas de dépendance) → films regroupés par t
 `GET /api/health`, `GET/POST /api/works`, `GET/PATCH/DELETE /api/works/:id`, `POST /api/works/rewatch {ids, on}`,
 `POST /api/works/:id/viewings`, `PATCH/DELETE /api/viewings/:id`, `GET /api/tmdb/search?q=`,
 `POST /api/import/letterboxd {zip: base64}`, `GET /api/import`, `GET /api/import/:id?status=`, `POST /api/import/rows/:id {tmdbId|null}`,
-`POST /api/import/:id/apply`, `DELETE /api/import/:id`. Pas d'auth : Pangolin (watched.lefeyer.fr) ou réseau local.
+`POST /api/import/:id/apply`, `DELETE /api/import/:id`, `POST /api/works/:id/relink`,
+`GET/POST /api/export`, `GET /api/export/:id/csv`, `GET /api/tmdb/collections|keywords?q=`,
+`GET/POST /api/sagas`, `GET/PATCH/DELETE /api/sagas/:id`, `POST /api/sagas/:id/refresh`, `POST /api/sagas/:id/works {workId|tmdbId}`, `DELETE /api/sagas/:id/works/:workId`,
+`GET/POST /api/tierlists`, `GET/PATCH/DELETE /api/tierlists/:id`, `PUT /api/tierlists/:id/items/:workId {tier, index}`,
+`GET/POST /api/tierlists/:id/duel`, `POST /api/tierlists/:id/duel/undo|reset`, `POST /api/tierlists/:id/apply`. Pas d'auth : Pangolin (watched.lefeyer.fr) ou réseau local.
 
 ## Suite prévue
-2. Plex (webhook `media.scrobble` → visionnage `plex`, `pending = a_noter`) + Telegram via le Vidéothécaire du QG (boutons de note, sujet Loisirs).
-3. Export CSV Letterboxd (`tmdbID, Title, Year, Rating (÷2), WatchedDate, Rewatch, Review`) + avertissement si on modifie un visionnage exporté.
-4. Sagas (collections TMDb, listes Letterboxd, mot-clé MCU) et tier lists (manuel, puis duels). 5. Bilan annuel.
+- Plex (webhook `media.scrobble` → visionnage `plex`, `pending = a_noter`) + Telegram via le Vidéothécaire du QG (boutons de note, sujet Loisirs).
+  **Watched est derrière Pangolin (VPN)** : le webhook doit venir du serveur Plex lui-même, en IP locale (`http://192.168.68.87:3320/api/…`), ou passer par une route Pangolin ouverte protégée par jeton.
+- Bilan annuel.
 
 ## Déploiement
 Commit sur main puis `~/.claude/bin/ship ~/Git/watched` (pipeline Release → stack Dockhand `watched`, port 3320). `TMDB_TOKEN` dans l'env de la stack.

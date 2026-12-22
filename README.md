@@ -22,7 +22,11 @@ Noter chaque film vu, retrouver ce que j’en ai pensé et quand je l’ai vu. W
 - **À revoir en lot** : sélectionner plusieurs films (toute une saga) et les passer « à revoir » ; une liste les rassemble, filtrable par saga.
 - **Import Letterboxd** : le ZIP d’export (journal, notes, critiques, listes), chaque film retrouvé sur TMDb par titre et année, un écran pour corriger les cas ambigus.
 
-À venir : visionnages Plex et note par Telegram, export CSV vers Letterboxd, sagas et tier lists, bilan de l’année.
+- **Export Letterboxd** : un CSV au format d’import de Letterboxd, avec seulement ce qui n’y est pas encore (note ÷ 2) ; un avertissement si on corrige ce qui y est déjà.
+- **Sagas** : depuis une collection TMDb, un mot-clé TMDb (le MCU) ou à la main ; on voit ce qui manque.
+- **Tier lists** : à la main (glisser-déposer) ou par duels (deux films, on choisit ; le classement se construit), sans toucher aux notes.
+
+À venir : visionnages Plex et note par Telegram, bilan de l’année.
 
 ## Lancer
 

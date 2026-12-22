@@ -1,13 +1,21 @@
 // La fiche d'un film : état, note sur 10, critique, visionnages (chacun avec sa date), « à revoir ».
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { ArrowLeft, CalendarPlus, ExternalLink, History, Repeat, Trash2 } from 'lucide-react';
+import { ArrowLeft, CalendarPlus, ExternalLink, History, Layers, Repeat, Replace, Search, Trash2, X } from 'lucide-react';
 import { Empty, Notice, PageHeader, Panel, cx } from 'vibe-design';
 import type { Viewing, WorkDetail } from '@shared/types';
-import { useWork, useWorkActions } from '@/lib/queries';
+import { useRelink, useSearch, useWork, useWorkActions } from '@/lib/queries';
 import { Poster, RatingPicker, StateBadge, frDate, todayIso } from '@/components/film';
 
 const SOURCE: Record<Viewing['source'], string> = { manuel: 'à la main', plex: 'Plex', letterboxd: 'Letterboxd' };
+
+/**
+ * Letterboxd n'est qu'une copie : une correction déjà partie n'y repart pas toute seule. La note et la critique ne
+ * suivent que s'il reste un visionnage pas encore exporté (elles partiront avec lui) ; sinon, on prévient.
+ */
+const alreadyOnLetterboxd = (w: WorkDetail) => w.viewingList.some((v) => v.exportedAt) && !w.viewingList.some((v) => !v.exportedAt);
+const warnLetterboxd = (what: string) =>
+  confirm(`${what} est déjà sur Letterboxd. Cette correction ne partira pas toute seule : il faudra la faire aussi à la main sur Letterboxd.\n\nContinuer ?`);
 
 export function Film() {
   const { id = '' } = useParams();
@@ -47,7 +55,10 @@ function FilmPage({ w }: { w: WorkDetail }) {
             </Notice>
           )}
           <Panel title="Ma note" right={w.rating !== null && <span className="num text-lg text-hud">{w.rating}<span className="text-muted">/10</span></span>}>
-            <RatingPicker value={w.rating} onChange={(n) => update.mutate({ id: w.id, rating: n })} disabled={update.isPending} />
+            <RatingPicker value={w.rating} disabled={update.isPending} onChange={(n) => {
+              if (n !== w.rating && w.rating !== null && alreadyOnLetterboxd(w) && !warnLetterboxd('Ta note')) return;
+              update.mutate({ id: w.id, rating: n });
+            }} />
             {w.state === 'a_noter' && w.rating !== null && (
               <div className="mt-3 flex items-center gap-2 text-sm text-muted">
                 Revu : ta note tient toujours ?
@@ -57,6 +68,19 @@ function FilmPage({ w }: { w: WorkDetail }) {
           </Panel>
           <Review w={w} />
           <Viewings w={w} />
+          {(!!w.sagas?.length || !!w.tiers?.length) && (
+            <Panel title="Sagas et tier lists">
+              <div className="flex flex-wrap gap-2">
+                {w.sagas?.map((s) => <Link key={s.id} to={`/sagas/${s.id}`} className="btn"><Layers size={13} /> {s.name}</Link>)}
+                {w.tiers?.map((t) => (
+                  <Link key={t.listId} to={`/tierlists/${t.listId}`} className="btn">
+                    {t.tier ? <span className="rounded px-1.5 text-xs font-bold text-black" style={{ background: t.tier.color }}>{t.tier.label}</span> : <span className="text-xs text-muted">sans rang</span>} {t.name}
+                  </Link>
+                ))}
+              </div>
+            </Panel>
+          )}
+          <Relink w={w} />
           <div className="flex flex-wrap gap-2">
             {w.state !== 'a_revoir' && w.state !== 'pas_vu' && (
               <button type="button" className="btn" onClick={() => rewatch.mutate({ ids: [w.id], on: true })}><History size={14} /> Passer en « À revoir »</button>
@@ -76,10 +100,15 @@ function Review({ w }: { w: WorkDetail }) {
   useEffect(() => setText(w.review), [w.review]);
   const { update } = useWorkActions();
   const dirty = text !== w.review;
+  const save = () => {
+    if (!dirty) return;
+    if (w.review && alreadyOnLetterboxd(w) && !warnLetterboxd('Ta critique')) return setText(w.review);
+    update.mutate({ id: w.id, review: text });
+  };
   return (
-    <Panel title="Ma critique" right={dirty && <button type="button" className="btn btn-primary" disabled={update.isPending} onClick={() => update.mutate({ id: w.id, review: text })}>Enregistrer</button>}>
+    <Panel title="Ma critique" right={dirty && <button type="button" className="btn btn-primary" disabled={update.isPending} onClick={save}>Enregistrer</button>}>
       <textarea value={text} onChange={(e) => setText(e.target.value)} rows={5} placeholder="Ce que j’en ai pensé…"
-        onBlur={() => { if (dirty) update.mutate({ id: w.id, review: text }); }} className="w-full resize-y p-3 text-sm" />
+        onBlur={save} className="w-full resize-y p-3 text-sm" />
     </Panel>
   );
 }
@@ -94,13 +123,15 @@ function Viewings({ w }: { w: WorkDetail }) {
           {w.viewingList.map((v) => (
             <li key={v.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
               <input type="date" value={v.date ?? ''} max={todayIso()} aria-label="Date du visionnage" className="h-8 px-2"
-                onChange={(e) => updateViewing.mutate({ id: v.id, date: e.target.value || null })} />
+                onChange={(e) => { if (!v.exportedAt || warnLetterboxd('Ce visionnage')) updateViewing.mutate({ id: v.id, date: e.target.value || null }); }} />
               {!v.date && <span className="text-muted">date oubliée</span>}
-              <button type="button" title="Déjà vu avant (revisionnage)" onClick={() => updateViewing.mutate({ id: v.id, rewatch: !v.rewatch })}
+              <button type="button" title="Déjà vu avant (revisionnage)" onClick={() => { if (!v.exportedAt || warnLetterboxd('Ce visionnage')) updateViewing.mutate({ id: v.id, rewatch: !v.rewatch }); }}
                 className={cx('btn !px-2 !py-1 text-xs', v.rewatch && 'btn-primary')}><Repeat size={12} /> Revu</button>
               <span className="text-xs text-muted">{SOURCE[v.source]}{v.exportedAt ? ' · sur Letterboxd' : ''}</span>
               <button type="button" className="ml-auto rounded p-1 text-muted hover:text-bad" aria-label={`Supprimer le visionnage du ${frDate(v.date)}`}
-                onClick={() => { if (confirm(`Supprimer le visionnage du ${frDate(v.date)} ?`)) removeViewing.mutate(v.id); }}><Trash2 size={14} /></button>
+                onClick={() => {
+                  if (v.exportedAt ? warnLetterboxd(`Le visionnage du ${frDate(v.date)}`) : confirm(`Supprimer le visionnage du ${frDate(v.date)} ?`)) removeViewing.mutate(v.id);
+                }}><Trash2 size={14} /></button>
             </li>
           ))}
         </ul>
@@ -111,6 +142,40 @@ function Viewings({ w }: { w: WorkDetail }) {
           <CalendarPlus size={14} /> Ajouter un visionnage
         </button>
       </div>
+    </Panel>
+  );
+}
+
+/** « Ce n'est pas le bon film » : chercher le bon sur TMDb ; note, critique et visionnages sont gardés. */
+function Relink({ w }: { w: WorkDetail }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const [query, setQuery] = useState('');
+  const search = useSearch(query);
+  const relink = useRelink();
+  const nav = useNavigate();
+  if (!open) return <div><button type="button" className="btn" onClick={() => { setOpen(true); setQ(w.originalTitle || w.title); setQuery(w.originalTitle || w.title); }}><Replace size={14} /> Ce n’est pas le bon film</button></div>;
+  return (
+    <Panel title="Choisir le bon film" right={<button type="button" className="btn" onClick={() => setOpen(false)} aria-label="Fermer"><X size={14} /></button>}>
+      <p className="mb-3 text-sm text-muted">Ta note, ta critique et tes visionnages restent sur la fiche. Si le bon film est déjà dans Watched, les deux fiches fusionnent.</p>
+      <form className="mb-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); setQuery(q); }}>
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Titre, en français ou en VO…" className="h-9 min-w-0 flex-1 px-3 text-sm" />
+        <button type="submit" className="btn"><Search size={14} /></button>
+      </form>
+      {search.isLoading ? <p className="text-sm text-muted">Recherche…</p> : (
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          {(search.data ?? []).filter((r) => r.tmdbId !== w.tmdbId).map((r) => (
+            <button key={r.tmdbId} type="button" disabled={relink.isPending} title={r.overview}
+              onClick={() => relink.mutate({ id: w.id, tmdbId: r.tmdbId }, { onSuccess: (d) => { setOpen(false); if (d.id !== w.id) nav(`/film/${d.id}`, { replace: true }); } })}
+              className="w-24 shrink-0 text-left opacity-85 hover:opacity-100">
+              <Poster path={r.posterPath} title={r.title} size="w185" />
+              <div className="mt-1 truncate text-xs" title={r.title}>{r.title}</div>
+              <div className="text-xs text-muted">{r.year ?? '—'}{r.workId ? ' · déjà là' : ''}</div>
+            </button>
+          ))}
+          {!search.data?.length && query && <p className="text-sm text-muted">Aucun film trouvé.</p>}
+        </div>
+      )}
     </Panel>
   );
 }

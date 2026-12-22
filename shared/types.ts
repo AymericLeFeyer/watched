@@ -66,6 +66,9 @@ export interface WorkSummary extends Work {
 
 export interface WorkDetail extends Work {
   viewingList: Viewing[];
+  /** Les sagas du film et son rang dans chaque tier list (renvoyés par GET /api/works/:id). */
+  sagas?: { id: string; name: string }[];
+  tiers?: { listId: string; name: string; tier: { id: string; label: string; color: string } | null }[];
 }
 
 /** Un résultat de recherche TMDb (avec l'œuvre déjà dans Watched, s'il y en a une). */
@@ -109,3 +112,34 @@ export interface ImportState {
 }
 
 export interface Health { tmdb: boolean; works: number }
+
+// ── export Letterboxd ──
+export interface ExportRow {
+  viewingId: string; workId: string; tmdbId: number | null; title: string; year: number | null;
+  rating: number; date: string | null; rewatch: boolean; review: string;
+}
+export interface ExportPreview { rows: ExportRow[]; waiting: { workId: string; title: string; state: 'a_noter' | 'a_revoir'; viewings: number }[] }
+export interface ExportSummary { id: string; createdAt: string; rows: number }
+
+// ── sagas ──
+/** D'où vient une saga : collection TMDb, mot-clé TMDb (ex. MCU), liste Letterboxd, ou faite à la main. */
+export type SagaSource = 'tmdb_collection' | 'tmdb_keyword' | 'letterboxd' | 'perso';
+export interface Saga { id: string; name: string; source: SagaSource; sourceId: string | null; createdAt: string; updatedAt: string }
+export interface SagaSummary extends Saga {
+  films: number; seen: number; rewatch: number; unseen: number; rated: number;
+  posters: (string | null)[];
+  workIds: string[];
+}
+export interface SagaDetail extends Saga { works: WorkSummary[] }
+export interface Named { id: number; name: string }
+
+// ── tier lists ──
+export interface Tier { id: string; label: string; color: string }
+export const DEFAULT_TIERS: Tier[] = [
+  { id: 's', label: 'S', color: '#ff7f7f' }, { id: 'a', label: 'A', color: '#ffbf7f' }, { id: 'b', label: 'B', color: '#ffdf7f' },
+  { id: 'c', label: 'C', color: '#bfff7f' }, { id: 'd', label: 'D', color: '#7fbfff' },
+];
+export interface TierList { id: string; sagaId: string; sagaName: string; name: string; tiers: Tier[]; includeRewatch: boolean; createdAt: string; updatedAt: string }
+export interface TierItem { work: WorkSummary; tier: string | null; position: number; score: number; duels: number }
+export interface TierListDetail extends TierList { items: TierItem[]; duelsDone: number }
+export interface DuelPair { a: WorkSummary; b: WorkSummary; done: number; eligible: number }

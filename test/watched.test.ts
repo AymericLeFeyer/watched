@@ -17,7 +17,13 @@ const MOVIES: Movie[] = [
   { id: 438631, title: 'Dune', original_title: 'Dune', release_date: '2021-09-15' },
   { id: 2001, title: 'Solaris', original_title: 'Solaris', release_date: '1972-03-20' },
   { id: 2002, title: 'Solaris', original_title: 'Solaris', release_date: '1972-11-02' },
+  { id: 1726, title: 'Iron Man', original_title: 'Iron Man', release_date: '2008-04-30' },
+  { id: 1724, title: 'L’Incroyable Hulk', original_title: 'The Incredible Hulk', release_date: '2008-06-12' },
+  { id: 24428, title: 'Avengers', original_title: 'The Avengers', release_date: '2012-04-25' },
+  { id: 99999, title: 'Avengers : Secret Wars', original_title: 'Avengers: Secret Wars', release_date: '' },
+  { id: 672, title: 'Harry Potter et la Chambre des secrets', original_title: 'Harry Potter and the Chamber of Secrets', release_date: '2002-11-13', collection: { id: 1241, name: 'Harry Potter - Saga' } },
 ];
+const MCU = [1726, 1724, 24428, 99999];
 const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '');
 const tmdb = http.createServer((req, res) => {
   const url = new URL(req.url!, 'http://x');
@@ -28,6 +34,13 @@ const tmdb = http.createServer((req, res) => {
     const q = fold(url.searchParams.get('query') ?? ''), year = url.searchParams.get('year');
     const hits = MOVIES.filter((m) => (fold(m.title).includes(q) || fold(m.original_title).includes(q)) && (!year || m.release_date.startsWith(year)));
     return send(200, { results: hits.map(raw) });
+  }
+  if (url.pathname === '/search/collection') return send(200, { results: [{ id: 1241, name: 'Harry Potter - Saga' }] });
+  if (url.pathname === '/collection/1241') return send(200, { name: 'Harry Potter - Saga', parts: MOVIES.filter((m) => m.collection?.id === 1241).map(raw) });
+  if (url.pathname === '/search/keyword') return send(200, { results: [{ id: 180547, name: 'marvel cinematic universe (mcu)' }] });
+  if (url.pathname === '/discover/movie') {
+    const released = MOVIES.filter((m) => MCU.includes(m.id) && m.release_date && m.release_date <= (url.searchParams.get('primary_release_date.lte') ?? '9'));
+    return send(200, { results: released.map(raw), total_pages: 1 });
   }
   const m = /^\/movie\/(\d+)$/.exec(url.pathname);
   const movie = m && MOVIES.find((x) => x.id === Number(m[1]));
@@ -98,11 +111,12 @@ test('ajout vu au cinéma : à noter, puis noté ; revu → à noter à nouveau'
   w = await call<WorkDetail>('PATCH', `/api/works/${w.id}`, { rating: 9 });
   assert.equal(w.state, 'note', 'garder la même note suffit');
   // le même film ajouté de nouveau : pas de doublon, un visionnage de plus
-  const again = await call<WorkDetail>('POST', '/api/works', { tmdbId: 27205, seen: 'date', date: '2026-12-23', rating: 10 });
+  const again = await call<WorkDetail>('POST', '/api/works', { tmdbId: 27205, seen: 'date', date: '2026-12-19', rating: 10 });
   assert.equal(again.id, w.id);
   assert.equal(again.viewingList.length, 3);
   assert.equal(again.state, 'note');
   await assert.rejects(call('PATCH', `/api/works/${w.id}`, { rating: 11 }), /400/);
+  await assert.rejects(call('POST', `/api/works/${w.id}/viewings`, { date: '2999-01-01' }), /futur/);
 });
 
 test('à revoir : ajout « déjà vu, oublié », en lot, levé par un visionnage ou une note', async () => {
@@ -180,4 +194,127 @@ test('import Letterboxd : correction à la main avant de valider', async () => {
 
 test('ZIP qui n’en est pas un : erreur lisible', async () => {
   await assert.rejects(call('POST', '/api/import/letterboxd', { zip: Buffer.from('pas un zip du tout').toString('base64') }), /400.*ZIP/);
+});
+
+// ── correction du film, export, sagas, tier lists ──
+interface Exp { rows: { workId: string; title: string; rating: number; date: string | null; rewatch: boolean; review: string }[]; waiting: { workId: string; state: string }[]; history: { id: string }[] }
+const csvOf = async (id: string) => (await fetch(`${base}/api/export/${id}/csv`)).text();
+
+test('export Letterboxd : seulement les films notés, note ÷ 2, critique une seule fois, puis plus rien', async () => {
+  let p = await call<Exp>('GET', '/api/export');
+  const works = await call<WorkSummary[]>('GET', '/api/works');
+  const inc = works.find((w) => w.tmdbId === 27205)!;
+  const sol = works.find((w) => w.tmdbId === 2002)!;
+  assert.ok(p.rows.every((r) => r.workId !== sol.id), 'les visionnages importés de Letterboxd y sont déjà');
+  const incRows = p.rows.filter((r) => r.workId === inc.id);
+  assert.equal(incRows.length, 3);
+  assert.ok(incRows.every((r) => r.rating === 5), '10/10 = 5 étoiles');
+  assert.equal(incRows.filter((r) => r.review).length, 1, 'la critique part une fois, avec le dernier visionnage');
+  assert.equal(incRows.at(-1)!.review, 'Toupie.');
+  // un film « à noter » attend
+  const w = await call<WorkDetail>('POST', `/api/works/${inc.id}/viewings`, { date: '2026-12-15' });
+  assert.equal(w.state, 'a_noter');
+  p = await call<Exp>('GET', '/api/export');
+  assert.ok(p.waiting.some((x) => x.workId === inc.id) && !p.rows.some((r) => r.workId === inc.id));
+  await call('PATCH', `/api/works/${inc.id}`, { rating: 7 });
+  const e = await call<{ id: string; rows: number }>('POST', '/api/export');
+  const csv = await csvOf(e.id);
+  assert.match(csv.split('\n')[0]!, /^tmdbID,Title,Year,Rating,WatchedDate,Rewatch,Review$/);
+  assert.match(csv, /\n27205,Inception,2010,3\.5,2026-12-15,true,\n/, 'la note de 7/10 part en 3,5');
+  assert.match(csv, /\n27205,Inception,2010,3\.5,2026-12-22,true,Toupie\.\n/, 'la critique, sur le visionnage le plus récent');
+  assert.match(csv, /\n120,The Lord of the Rings: The Fellowship of the Ring,2001,4,,false,\n/, 'vu sans date : sans WatchedDate');
+  await assert.rejects(call('POST', '/api/export'), /409/);
+  // nouvelle visite et même critique : elle ne repart pas ; critique changée : elle repart
+  await call('POST', `/api/works/${inc.id}/viewings`, { date: '2026-12-16' });
+  await call('PATCH', `/api/works/${inc.id}`, { rating: 7 });
+  p = await call<Exp>('GET', '/api/export');
+  assert.equal(p.rows.find((r) => r.workId === inc.id)!.review, '');
+  await call('PATCH', `/api/works/${inc.id}`, { review: 'Toupie qui tombe.' });
+  p = await call<Exp>('GET', '/api/export');
+  assert.equal(p.rows.find((r) => r.workId === inc.id)!.review, 'Toupie qui tombe.');
+  // un visionnage exporté porte sa date d'export
+  const d = await call<WorkDetail>('GET', `/api/works/${inc.id}`);
+  assert.ok(d.viewingList.find((v) => v.date === '2026-12-15')!.exportedAt);
+  assert.equal(d.viewingList.find((v) => v.date === '2026-12-16')!.exportedAt, null);
+});
+
+test('ce n’est pas le bon film : la fiche change de film, note et visionnages gardés ; fusion si le film existe', async () => {
+  const sol = (await call<WorkSummary[]>('GET', '/api/works')).find((w) => w.tmdbId === 2002)!;
+  await call('PATCH', `/api/works/${sol.id}`, { rating: 8, review: 'Long.' });
+  let w = await call<WorkDetail>('POST', `/api/works/${sol.id}/relink`, { tmdbId: 2001 });
+  assert.equal(w.id, sol.id);
+  assert.equal(w.tmdbId, 2001);
+  assert.equal(w.rating, 8);
+  assert.equal(w.viewingList.length, 1);
+  // vers un film déjà là : une seule fiche reste, avec les visionnages des deux
+  const lotr = (await call<WorkSummary[]>('GET', '/api/works')).find((x) => x.tmdbId === 120)!;
+  w = await call<WorkDetail>('POST', `/api/works/${sol.id}/relink`, { tmdbId: 120 });
+  assert.equal(w.id, lotr.id);
+  assert.equal(w.viewingList.length, 2);
+  assert.equal(w.review, 'Long.');
+  await assert.rejects(call('GET', `/api/works/${sol.id}`), /404/);
+});
+
+interface SagaD { id: string; name: string; works: WorkSummary[] }
+interface TL { id: string; includeRewatch: boolean; tiers: { id: string }[]; items: { work: WorkSummary; tier: string | null; score: number; duels: number }[]; duelsDone: number }
+interface Duel { pair: { a: WorkSummary; b: WorkSummary; eligible: number } | null }
+
+test('sagas : collection TMDb (manquants « pas vus »), mot-clé MCU (manquants « à revoir », pas les films à venir)', async () => {
+  const hp = await call<SagaD>('POST', '/api/sagas', { source: 'tmdb_collection', sourceId: 1241 });
+  assert.equal(hp.name, 'Harry Potter - Saga');
+  assert.deepEqual(hp.works.map((w) => [w.tmdbId, w.state]), [[671, 'pas_vu'], [672, 'pas_vu']]);
+  // Avengers déjà vu et noté avant : il garde sa note ; les autres entrent « à revoir » ; Secret Wars (pas sorti) n'entre pas
+  await call('POST', '/api/works', { tmdbId: 24428, seen: 'date', date: '2026-11-01', rating: 9 });
+  const mcu = await call<SagaD>('POST', '/api/sagas', { name: 'MCU', source: 'tmdb_keyword', sourceId: 180547, missingAs: 'a_revoir' });
+  assert.deepEqual(mcu.works.map((w) => [w.tmdbId, w.state]), [[1726, 'a_revoir'], [1724, 'a_revoir'], [24428, 'note']]);
+  // « à revoir » : hors de l'export tant qu'ils ne sont pas notés
+  const p = await call<Exp>('GET', '/api/export');
+  const ironMan = mcu.works[0]!;
+  assert.ok(!p.rows.some((r) => r.workId === ironMan.id) && p.waiting.some((w) => w.workId === ironMan.id && w.state === 'a_revoir'));
+  // retirer un film « pas vu » d'une saga l'efface de Watched ; « Mettre à jour » ne le remet pas
+  const hp2 = hp.works[1]!;
+  await call('DELETE', `/api/sagas/${hp.id}/works/${hp2.id}`);
+  await assert.rejects(call('GET', `/api/works/${hp2.id}`), /404/);
+  const r = await call<{ added: number }>('POST', `/api/sagas/${hp.id}/refresh`);
+  assert.equal(r.added, 0);
+  // ajout libre d'un film TMDb
+  const again = await call<SagaD>('POST', `/api/sagas/${hp.id}/works`, { tmdbId: 672 });
+  assert.equal(again.works.length, 2);
+  const fiche = await call<WorkDetail>('GET', `/api/works/${ironMan.id}`);
+  assert.deepEqual(fiche.sagas!.map((s) => s.name), ['MCU']);
+});
+
+test('tier list MCU : vus seulement, rangement à la main, duels sans les « à revoir » sauf option', async () => {
+  const mcu = (await call<{ id: string; name: string }[]>('GET', '/api/sagas')).find((s) => s.name === 'MCU')!;
+  let tl = await call<TL>('POST', '/api/tierlists', { sagaId: mcu.id });
+  tl = await call<TL>('GET', `/api/tierlists/${tl.id}`);
+  assert.equal(tl.items.length, 3, 'les 3 films vus (dont les « à revoir »)');
+  const [im, hulk, av] = ['Iron Man', 'L’Incroyable Hulk', 'Avengers'].map((t) => tl.items.find((i) => i.work.title === t)!.work);
+  tl = await call<TL>('PUT', `/api/tierlists/${tl.id}/items/${av!.id}`, { tier: 's', index: 0 });
+  assert.equal(tl.items.find((i) => i.work.id === av!.id)!.tier, 's');
+  // un seul film noté : pas de duel possible tant que les « à revoir » sont exclus
+  assert.equal((await call<Duel>('GET', `/api/tierlists/${tl.id}/duel`)).pair, null);
+  await call('PATCH', `/api/tierlists/${tl.id}`, { includeRewatch: true });
+  let d = await call<Duel>('GET', `/api/tierlists/${tl.id}/duel`);
+  assert.equal(d.pair!.eligible, 3);
+  // Avengers gagne tout, Iron Man bat Hulk
+  for (let i = 0; i < 12 && d.pair; i++) {
+    const ids = [d.pair.a.id, d.pair.b.id];
+    const winner = ids.includes(av!.id) ? av!.id : ids.includes(im!.id) ? im!.id : ids[0]!;
+    d = await call<Duel>('POST', `/api/tierlists/${tl.id}/duel`, { winner, loser: ids.find((x) => x !== winner) });
+  }
+  tl = await call<TL>('GET', `/api/tierlists/${tl.id}`);
+  assert.equal(tl.duelsDone, 12);
+  const score = (id: string) => tl.items.find((i) => i.work.id === id)!.score;
+  assert.ok(score(av!.id) > score(im!.id) && score(im!.id) > score(hulk!.id));
+  // annuler le dernier duel
+  await call('POST', `/api/tierlists/${tl.id}/duel/undo`);
+  assert.equal((await call<TL>('GET', `/api/tierlists/${tl.id}`)).duelsDone, 11);
+  // répartir dans les rangs : du meilleur au moins bon
+  tl = await call<TL>('POST', `/api/tierlists/${tl.id}/apply`);
+  const order = tl.tiers.map((t) => t.id);
+  const rank = (id: string) => order.indexOf(tl.items.find((i) => i.work.id === id)!.tier!);
+  assert.ok(rank(av!.id) < rank(im!.id) && rank(im!.id) < rank(hulk!.id));
+  // la note ne bouge pas
+  assert.equal((await call<WorkDetail>('GET', `/api/works/${av!.id}`)).rating, 9);
 });
