@@ -81,7 +81,7 @@ export function Films() {
       )}
 
       {!works.length ? (
-        <Empty>Aucun film pour l’instant. <Link to="/ajouter" className="ml-1 text-hud underline">Ajoute le dernier vu</Link> ou <Link to="/import" className="ml-1 text-hud underline">importe Letterboxd</Link>.</Empty>
+        <Empty>Aucun film pour l’instant. <Link to="/ajouter" className="ml-1 text-hud underline">Ajoute le dernier vu</Link> ou <Link to="/reglages/import" className="ml-1 text-hud underline">importe Letterboxd</Link>.</Empty>
       ) : !shown.length ? (
         <Empty>Aucun film{state ? ` « ${STATE_LABEL[state]} »` : ''}{q ? ` qui correspond à « ${query.trim()} »` : ''}.</Empty>
       ) : (

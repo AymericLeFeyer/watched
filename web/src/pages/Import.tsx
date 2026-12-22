@@ -14,7 +14,7 @@ export function Import() {
   const cur = data?.current;
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader kicker="Watched" title="Import Letterboxd" />
+      <PageHeader kicker="Réglages" title="Import Letterboxd" />
       {health && !health.tmdb && <Notice tone="warn">TMDb n’est pas relié (variable <code>TMDB_TOKEN</code>) : impossible de retrouver les films.</Notice>}
       {!cur ? <Upload_ /> : <Review imp={cur} />}
       {!!data?.lists.length && (

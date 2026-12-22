@@ -101,7 +101,8 @@ export async function keywordMovies(id: number): Promise<TmdbResult[]> {
   const today = new Date().toISOString().slice(0, 10);
   for (let page = 1; page <= 10; page++) {
     const r = await get<{ results: RawMovie[]; total_pages: number }>('/discover/movie', {
-      with_keywords: id, sort_by: 'primary_release_date.asc', 'primary_release_date.lte': today, page,
+      // sans les making-of, courts et documentaires que le mot-clé ramène aussi
+      with_keywords: id, sort_by: 'primary_release_date.asc', 'primary_release_date.lte': today, 'with_runtime.gte': 60, without_genres: 99, page,
     });
     out.push(...r.results.map(toResult));
     if (page >= r.total_pages) break;

@@ -19,7 +19,7 @@ export function Export() {
   const noter = data.waiting.filter((w) => w.state === 'a_noter');
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader kicker="Watched" title="Export Letterboxd" />
+      <PageHeader kicker="Réglages" title="Export Letterboxd" />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="À envoyer" value={data.rows.length} color="var(--hud)" />
         <Stat label="Films" value={films} />
