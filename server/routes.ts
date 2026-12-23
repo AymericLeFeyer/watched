@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import { route, parse, fields, notFound, bad, Raw, HttpError } from './http.ts';
 import {
-  addViewing, deleteViewing, deleteWork, deleteWorks, findByTmdb, getImport, getViewing, getWork, importRows, insertWork, lastImport,
+  addViewing, deleteViewing, deleteWork, markUnseen, restoreViewings, deleteWorks, findByTmdb, getImport, getViewing, getWork, importRows, insertWork, lastImport,
   listNames, listWorks, markRewatch, updateViewing, updateWork, workIdsByTmdb, deleteImport, relinkWork, ensureWork,
 } from './db.ts';
 import { movieDetail, searchMovies, tmdbReady, workFields, searchCollections, searchKeywords } from './tmdb.ts';
@@ -75,6 +75,17 @@ route('PATCH', '/api/works/:id', ({ params, body }) => {
   return getWork(params.id!);
 });
 route('DELETE', '/api/works/:id', ({ params }) => { deleteWork(params.id!); return { ok: true }; });
+/** « Pas vu » : retire tous les visionnages ; la réponse sert à annuler (`/restore`). */
+route('POST', '/api/works/:id/unseen', ({ params }) => { if (!getWork(params.id!)) throw notFound(); return markUnseen(params.id!); });
+route('POST', '/api/works/:id/restore', ({ params, body }) => {
+  if (!getWork(params.id!)) throw notFound();
+  const b = parse(z.object({
+    viewings: z.array(z.object({ id: z.string().uuid(), date: day.nullable(), source: z.enum(['manuel', 'plex', 'letterboxd']), rewatch: z.boolean(), exportedAt: z.string().max(40).nullable(), exportId: z.string().max(40).nullable() })).max(500),
+    pending: z.enum(['a_revoir', 'a_noter']).nullable(),
+  }), body);
+  restoreViewings(params.id!, b);
+  return getWork(params.id!);
+});
 
 /** Plusieurs films d'un coup en « à revoir » (ou l'inverse). */
 route('POST', '/api/works/delete', ({ body }) => {

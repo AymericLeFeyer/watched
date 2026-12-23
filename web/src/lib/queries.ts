@@ -27,6 +27,10 @@ export function useRefresh() {
 const onError = (e: Error) => toast.error(e.message);
 
 export interface AddFilm { tmdbId: number; seen: 'date' | 'forgot' | 'no'; date?: string | null; rating?: number | null; review?: string }
+export interface UnseenBackup {
+  viewings: { id: string; date: string | null; source: 'manuel' | 'plex' | 'letterboxd'; rewatch: boolean; exportedAt: string | null; exportId: string | null }[];
+  pending: 'a_revoir' | 'a_noter' | null;
+}
 export function useWorkActions() {
   const refresh = useRefresh();
   const add = useMutation({ mutationFn: (a: AddFilm) => api<WorkDetail>('/api/works', 'POST', a), onSuccess: refresh, onError });
@@ -40,7 +44,10 @@ export function useWorkActions() {
   const updateViewing = useMutation({ mutationFn: ({ id, ...p }: { id: string; date?: string | null; rewatch?: boolean }) => api<WorkDetail>(`/api/viewings/${id}`, 'PATCH', p), onSuccess: refresh, onError });
   const removeViewing = useMutation({ mutationFn: (id: string) => api<WorkDetail>(`/api/viewings/${id}`, 'DELETE'), onSuccess: refresh, onError });
   const removeMany = useMutation({ mutationFn: (ids: string[]) => api<{ deleted: number }>('/api/works/delete', 'POST', { ids }), onSuccess: refresh, onError });
-  return { add, update, remove, removeMany, rewatch, addViewing, updateViewing, removeViewing };
+  // « Pas vu » : la réponse (visionnages retirés) sert à « Annuler »
+  const unseen = useMutation({ mutationFn: (id: string) => api<UnseenBackup>(`/api/works/${id}/unseen`, 'POST', {}), onSuccess: refresh, onError });
+  const restore = useMutation({ mutationFn: ({ id, ...b }: UnseenBackup & { id: string }) => api<WorkDetail>(`/api/works/${id}/restore`, 'POST', b), onSuccess: refresh, onError });
+  return { add, update, remove, removeMany, rewatch, addViewing, updateViewing, removeViewing, unseen, restore };
 }
 
 // ── import Letterboxd ──

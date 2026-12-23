@@ -517,3 +517,17 @@ test('reprise de l’historique Plex : visionnages sans doublon, note Plex seule
   assert.equal(again.viewings, 0);
   assert.equal(again.rated, 0);
 });
+
+test('« pas vu » : les visionnages partent (le film sort de « à noter »), « annuler » les remet à l’identique', async () => {
+  const w = await call<WorkDetail>('POST', '/api/works', { tmdbId: 1724, seen: 'date', date: '2017-01-01' });
+  const before = await call<WorkDetail>('GET', `/api/works/${w.id}`);
+  assert.ok(before.viewingList.length >= 1);
+  const b = await call<{ viewings: { id: string }[]; pending: string | null }>('POST', `/api/works/${w.id}/unseen`, {});
+  assert.equal(b.viewings.length, before.viewingList.length);
+  const after = await call<WorkDetail>('GET', `/api/works/${w.id}`);
+  assert.equal(after.viewingList.length, 0);
+  assert.equal(after.state, 'pas_vu');
+  const back = await call<WorkDetail>('POST', `/api/works/${w.id}/restore`, b);
+  assert.deepEqual(back.viewingList.map((v) => v.id).sort(), before.viewingList.map((v) => v.id).sort());
+  assert.equal(back.state, before.state);
+});

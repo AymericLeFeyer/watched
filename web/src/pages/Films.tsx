@@ -2,7 +2,7 @@
 // plusieurs films « à revoir » d'un coup (ex. toute une saga) ou les supprimer.
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router';
-import { CheckSquare, History, Plus, Search, Square, Trash2, X } from 'lucide-react';
+import { CheckSquare, EyeOff, History, Plus, Search, Square, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Empty, PageHeader, Panel, Segmented, cx } from 'vibe-design';
 import type { State, WorkSummary } from '@shared/types';
@@ -147,10 +147,10 @@ function FilmCard({ w, selecting, on, onToggle }: { w: WorkSummary; selecting: b
 
 /**
  * Noter sans ouvrir la fiche (films « à noter ») : au survol de l'affiche (toujours visible sur téléphone),
- * 1 à 10 ou « à revoir », avec « Annuler » dans le message.
+ * 1 à 10, « à revoir » ou « pas vu » (retire les visionnages), avec « Annuler » dans le message.
  */
 function QuickRate({ w }: { w: WorkSummary }) {
-  const { update } = useWorkActions();
+  const { update, unseen, restore } = useWorkActions();
   // tous ses visionnages déjà sur Letterboxd : une note changée ne partira pas toute seule
   const onLb = w.exported > 0 && w.exported === w.viewings;
   const undo = () => update.mutate({ id: w.id, rating: w.rating, pending: w.pending });
@@ -159,21 +159,32 @@ function QuickRate({ w }: { w: WorkSummary }) {
       && !confirm(`Ta note de « ${w.title} » est déjà sur Letterboxd. Il faudra la changer aussi à la main là-bas.\n\nContinuer ?`)) return;
     update.mutate({ id: w.id, rating: n }, { onSuccess: () => toast.success(`${w.title} : ${n}/10`, { action: { label: 'Annuler', onClick: undo } }) });
   };
+  const notSeen = () => {
+    if (w.exported > 0 && !confirm(`« ${w.title} » a ${w.exported > 1 ? 'des visionnages' : 'un visionnage'} déjà sur Letterboxd : ${w.exported > 1 ? 'ils y resteront' : 'il y restera'}, à retirer à la main là-bas.\n\nPasser en « Pas vu » ?`)) return;
+    unseen.mutate(w.id, { onSuccess: (b) => toast(`${w.title} : pas vu`, { action: { label: 'Annuler', onClick: () => restore.mutate({ id: w.id, ...b }) } }) });
+  };
+  const busy = update.isPending || unseen.isPending;
   const later = () => update.mutate({ id: w.id, pending: 'a_revoir' }, { onSuccess: () => toast(`${w.title} : à revoir`, { action: { label: 'Annuler', onClick: undo } }) });
   return (
     <div className="pointer-events-none absolute inset-x-0 top-0 flex aspect-[2/3] items-end p-1">
       <div className={cx('pointer-events-auto w-full rounded-md bg-black/85 p-1 backdrop-blur-sm transition-opacity',
-        'opacity-0 focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100', update.isPending && 'opacity-60')}>
+        'opacity-0 focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100', busy && 'opacity-60')}>
         <div className="grid grid-cols-5 gap-0.5">
           {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
-            <button key={n} type="button" disabled={update.isPending} onClick={() => rate(n)} title={`${n}/10`}
+            <button key={n} type="button" disabled={busy} onClick={() => rate(n)} title={`${n}/10`}
               className={cx('num rounded py-1 text-xs font-semibold text-white hover:bg-hud hover:text-black', w.rating === n && 'ring-1 ring-hud')}>{n}</button>
           ))}
         </div>
-        <button type="button" disabled={update.isPending} onClick={later}
-          className="mt-0.5 flex w-full items-center justify-center gap-1 rounded py-1 text-[11px] text-warn hover:bg-warn hover:text-black">
-          <History size={11} /> À revoir
-        </button>
+        <div className="mt-0.5 grid grid-cols-2 gap-0.5">
+          <button type="button" disabled={busy} onClick={later} title="Vu il y a trop longtemps pour le noter"
+            className="flex items-center justify-center gap-1 rounded py-1 text-[11px] text-warn hover:bg-warn hover:text-black">
+            <History size={11} /> À revoir
+          </button>
+          <button type="button" disabled={busy} onClick={notSeen} title="Pas vu : retire la date de visionnage"
+            className="flex items-center justify-center gap-1 rounded py-1 text-[11px] text-muted hover:bg-white hover:text-black">
+            <EyeOff size={11} /> Pas vu
+          </button>
+        </div>
       </div>
     </div>
   );

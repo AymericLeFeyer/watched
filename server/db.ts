@@ -211,6 +211,25 @@ export function updateViewing(id: string, patch: { date?: string | null; rewatch
   if (sets.length) db.prepare(`UPDATE viewings SET ${sets.join(', ')} WHERE id = ?`).run(...params, id);
 }
 export const deleteViewing = (id: string): void => { db.prepare('DELETE FROM viewings WHERE id = ?').run(id); };
+/** Un visionnage tel qu'en base, pour le remettre à l'identique (« Annuler » après « Pas vu »). */
+export type ViewingBackup = Pick<Viewing, 'id' | 'date' | 'source' | 'rewatch' | 'exportedAt'> & { exportId: string | null };
+/** « Pas vu » : le film perd ses visionnages (il sort de « à noter » / « à revoir »), sa note reste. Renvoie de quoi annuler. */
+export function markUnseen(workId: string): { viewings: ViewingBackup[]; pending: Pending } {
+  return tx(() => {
+    const rows = db.prepare('SELECT * FROM viewings WHERE work_id = ?').all(workId) as unknown as (ViewingRow & { export_id: string | null })[];
+    const pending = ((db.prepare('SELECT pending FROM works WHERE id = ?').get(workId) as { pending: string | null }).pending as Pending) ?? null;
+    db.prepare('DELETE FROM viewings WHERE work_id = ?').run(workId);
+    db.prepare('UPDATE works SET pending = NULL, updated_at = ? WHERE id = ?').run(now(), workId);
+    return { viewings: rows.map((r) => ({ id: r.id, date: r.date, source: r.source as Source, rewatch: !!r.rewatch, exportedAt: r.exported_at, exportId: r.export_id })), pending };
+  });
+}
+export function restoreViewings(workId: string, b: { viewings: ViewingBackup[]; pending: Pending }): void {
+  tx(() => {
+    const ins = db.prepare('INSERT OR IGNORE INTO viewings (id, work_id, date, source, rewatch, exported_at, export_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+    for (const v of b.viewings) ins.run(v.id, workId, v.date, v.source, v.rewatch ? 1 : 0, v.exportedAt, v.exportId, now());
+    db.prepare('UPDATE works SET pending = ?, updated_at = ? WHERE id = ?').run(b.pending, now(), workId);
+  });
+}
 
 // ── imports Letterboxd ──
 interface ImportDbRow { id: string; created_at: string; phase: string; lists: string; error: string | null }

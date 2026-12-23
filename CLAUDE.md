@@ -30,7 +30,7 @@ ZIP d'export (lecteur ZIP maison, pas de dépendance) → films regroupés par t
 `exported_at` = date de l'import (déjà sur Letterboxd), sans doubler une date déjà connue. Pas d'API Letterboxd, pas de navigateur simulé.
 
 ## Interface
-Barre latérale : Mes films (bouton Ajouter, filtre « À revoir » ; `/a-revoir` y renvoie), Tier lists (`/tierlists`, accès direct), Sagas, Bilan, Réglages.
+Barre latérale : Mes films (bouton Ajouter, filtre « À revoir » ; `/a-revoir` y renvoie ; filtre/tri/recherche dans l'adresse ; au survol d'un film « à noter » : 1–10, « À revoir », « Pas vu »), Tier lists (`/tierlists`, accès direct), Sagas, Bilan, Réglages.
 
 ## API
 `GET /api/health`, `GET/POST /api/works`, `GET/PATCH/DELETE /api/works/:id`, `POST /api/works/rewatch {ids, on}`, `POST /api/works/delete {ids}`, `POST /api/plex/webhook?token=` (multipart Plex),
@@ -40,7 +40,7 @@ Barre latérale : Mes films (bouton Ajouter, filtre « À revoir » ; `/a-revoir
 `GET/POST /api/export`, `GET /api/export/:id/csv`, `GET /api/tmdb/collections|keywords?q=`,
 `GET/POST /api/sagas`, `GET/PATCH/DELETE /api/sagas/:id`, `POST /api/sagas/:id/refresh`, `POST /api/sagas/:id/works {workId|tmdbId}`, `DELETE /api/sagas/:id/works/:workId`,
 `GET/POST /api/tierlists`, `GET/PATCH/DELETE /api/tierlists/:id`, `PUT /api/tierlists/:id/items/:workId {tier, index}`,
-`GET/POST /api/tierlists/:id/duel`, `POST /api/tierlists/:id/duel/undo|reset`, `POST /api/tierlists/:id/apply`, `GET /api/bilan?year=`, `GET /api/plex/accounts`. Pas d'auth : Pangolin (watched.lefeyer.fr) ou réseau local.
+`GET/POST /api/tierlists/:id/duel`, `POST /api/tierlists/:id/duel/undo|reset`, `POST /api/tierlists/:id/apply`, `GET /api/bilan?year=`, `GET /api/plex/accounts`, `POST /api/import/plex`, `POST /api/works/:id/unseen` (« Pas vu » : retire les visionnages, renvoie de quoi annuler) puis `POST /api/works/:id/restore`. Pas d'auth : Pangolin (watched.lefeyer.fr) ou réseau local.
 
 ## Plex et Telegram (`server/plex.ts`)
 Plex (LXC 120, 192.168.68.86) → webhook en IP locale `http://192.168.68.87:3320/api/plex/webhook?token=PLEX_WEBHOOK_TOKEN`
@@ -49,7 +49,7 @@ sinon titre + année → visionnage `plex` du jour (Paris), un seul par jour →
 `Bearer NOTIFY_TOKEN` = AGENT_TOKEN du QG) envoie l'affiche et les boutons 1–10 / « à revoir » dans Loisirs ; le clic revient
 par le QG en `PATCH /api/works/:id`. Si le QG ne répond pas, le film reste « à noter » dans Watched.
 L'adresse complète du webhook est dans `~/Git/watched/.plex-webhook-url` (non versionné).
-Reprise de l'historique : `POST /api/import/plex {films: [{tmdbId|null, title, year, rating, viewings: [jour|null]}]}` (liste préparée sur le LXC Plex : films vus/notés du compte propriétaire, hors AyLabs ; films marqués « vus » en lot → date oubliée) ; pas de doublon de jour, note Plex seulement si Watched n'en a pas. Faite le 23/12/2026.
+Reprise de l'historique : `POST /api/import/plex {films: [{tmdbId|null, title, year, rating, viewings: [jour|null]}]}` (liste préparée sur le LXC Plex : films vus/notés du compte propriétaire, hors AyLabs ; films marqués « vus » en lot → date oubliée) ; pas de doublon de jour, note Plex seulement si Watched n'en a pas. Faite le 23/12/2026 depuis le serveur puis depuis l'historique plex.tv (API community.plex.tv `activityFeed`, types RATING / WATCH_HISTORY, filtré sur le compte ; les marquages « vu » en lot y apparaissent comme des visionnages : repérés à la minute et remis en date oubliée).
 Chaque compte qui envoie un événement est retenu (`plex_accounts`) : `GET /api/plex/accounts` donne son nom exact (Account.title)
 à mettre dans `PLEX_ACCOUNTS` de la stack, et dit s'il compte avec le filtre en place.
 
