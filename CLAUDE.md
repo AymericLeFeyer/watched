@@ -19,7 +19,7 @@ Synthèse de cadrage d'origine : `~/Downloads/synthese-watched.md`.
   - « à revoir » en lot (`POST /api/works/rewatch`) : un film jamais vu y reçoit un visionnage sans date.
 - `letterboxd_lists` : les listes importées (source possible d'une saga).
 - `sagas` / `saga_works` / `saga_removed` (`server/sagas.ts`) : source `tmdb_collection` | `tmdb_keyword` (MCU = mot-clé « marvel cinematic universe (mcu) », pas de collection) | `letterboxd` | `perso`. À la création, `missingAs` : les films absents de Watched entrent `pas_vu` ou `a_revoir` (MCU : à revoir). Films à venir exclus (`primary_release_date.lte` = aujourd'hui). Retirer un film « pas vu » qui n'est dans aucune autre saga l'efface ; « Mettre à jour » ne remet pas les films retirés.
-- `tierlists` / `tier_items` / `duels` (`server/tierlists.ts`) : une tier list par saga (ou plusieurs), rangs S–D modifiables, réserve = `tier NULL`. Les films vus de la saga y entrent seuls. Duels : Elo (K = 32), le film qui a le moins combattu contre un score proche jamais affronté ; « à revoir » exclus sauf `include_rewatch` ; annuler = rejouer tous les duels ; « Répartir dans les rangs » coupe le classement en parts égales. Jamais de lien avec la note.
+- `tierlists` / `tier_items` / `duels` (`server/tierlists.ts`) : une tier list par saga (ou plusieurs), rangs S–D modifiables, réserve = `tier NULL`, affichée dans l'ordre des sorties (`works.release_date`, TMDb, complétée en arrière-plan par `server/releases.ts` au démarrage et à l'ouverture d'une tier list). Les films vus de la saga y entrent seuls. Duels : Elo (K = 32), le film qui a le moins combattu contre un score proche jamais affronté ; « à revoir » exclus sauf `include_rewatch` ; annuler = rejouer tous les duels ; « Répartir dans les rangs » coupe le classement en parts égales. Jamais de lien avec la note.
 - **Export** (`server/export.ts`) : visionnages jamais exportés des films **notés et sans `pending`** (« à noter » et « à revoir » attendent) ; note ÷ 2 ; critique jointe au visionnage le plus récent seulement si elle diffère de `works.review_exported` (celle déjà sur Letterboxd) ; CSV gardé dans `exports` pour le retélécharger. Modifier une note, une critique ou un visionnage déjà parti → `confirm()` dans la fiche (à refaire à la main sur Letterboxd).
 - « Ce n'est pas le bon film » : `POST /api/works/:id/relink {tmdbId}` (fusion si le film existe déjà).
 
@@ -28,6 +28,9 @@ ZIP d'export (lecteur ZIP maison, pas de dépendance) → films regroupés par t
 → recherche TMDb en arrière-plan (4 à la fois, `matchFilm` : titre + année ± 1) → lignes `matched` / `ambiguous` / `unmatched`
 → correction à la main dans l'écran Import → « Valider » : films créés ou complétés, visionnages `source = letterboxd` avec
 `exported_at` = date de l'import (déjà sur Letterboxd), sans doubler une date déjà connue. Pas d'API Letterboxd, pas de navigateur simulé.
+
+## Interface
+Barre latérale : Mes films (bouton Ajouter, filtre « À revoir » ; `/a-revoir` y renvoie), Tier lists (`/tierlists`, accès direct), Sagas, Bilan, Réglages.
 
 ## API
 `GET /api/health`, `GET/POST /api/works`, `GET/PATCH/DELETE /api/works/:id`, `POST /api/works/rewatch {ids, on}`, `POST /api/works/delete {ids}`, `POST /api/plex/webhook?token=` (multipart Plex),
