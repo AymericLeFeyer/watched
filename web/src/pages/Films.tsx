@@ -1,4 +1,4 @@
-// Mes films : recherche (titre, sans accents), filtre par état (dans l'adresse), tri, et sélection pour passer
+// Mes films : recherche (titre, sans accents), filtre par état (dans l'adresse), tri (par note par défaut), et sélection pour passer
 // plusieurs films « à revoir » d'un coup (ex. toute une saga) ou les supprimer.
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
@@ -22,7 +22,7 @@ export function Films() {
   const { data: works } = useWorks();
   const [params, setParams] = useSearchParams();
   const [query, setQuery] = useState('');
-  const [sort, setSort] = useState<Sort>('recent');
+  const [sort, setSort] = useState<Sort>('note');
   const [selected, setSelected] = useState<Set<string> | null>(null);
   const { rewatch, removeMany } = useWorkActions();
   const state = params.get('etat') as State | null;
@@ -65,7 +65,7 @@ export function Films() {
         ))}
         <div className="ml-auto">
           <Segmented label="Trier" value={sort} onChange={setSort} options={[
-            { value: 'recent', label: 'Récents' }, { value: 'note', label: 'Note' }, { value: 'titre', label: 'Titre' }, { value: 'annee', label: 'Année' },
+            { value: 'note', label: 'Note' }, { value: 'recent', label: 'Récents' }, { value: 'titre', label: 'Titre' }, { value: 'annee', label: 'Année' },
           ]} />
         </div>
       </div>
