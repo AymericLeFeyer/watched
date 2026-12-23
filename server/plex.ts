@@ -1,7 +1,7 @@
 // Plex : à la fin d'un film (`media.scrobble`), un visionnage `plex` du jour, le film passe « à noter », et le
 // Vidéothécaire du QG est prévenu pour demander la note sur Telegram.
 import { NOTIFY_TOKEN, NOTIFY_URL, PLEX_ACCOUNTS } from './config.ts';
-import { addViewing, db, ensureWork, getWork } from './db.ts';
+import { addViewing, db, ensureWork, findByTmdb, getWork, updateWork } from './db.ts';
 import { matchFilm, movieDetail, workFields } from './tmdb.ts';
 
 export interface PlexPayload {
@@ -77,4 +77,45 @@ export async function notify(workId: string): Promise<void> {
     });
     if (!r.ok) console.warn(`Vidéothécaire : ${r.status} ${await r.text().catch(() => '')}`.slice(0, 300));
   } catch (e) { console.warn('Vidéothécaire injoignable :', (e as Error).message); }
+}
+
+// ── reprise de l'historique Plex (une fois, depuis le serveur Plex) ──
+export interface PlexHistoryFilm {
+  /** tmdb:// du Guid ; sans lui (film retiré de la bibliothèque), titre + année */
+  tmdbId: number | null; title: string; year: number | null;
+  /** note Plex sur 10 (demi-étoiles × 2, arrondie) */
+  rating: number | null;
+  /** jours de visionnage à Paris ; null = vu, date oubliée (films marqués « vus » en lot) */
+  viewings: (string | null)[];
+}
+export interface PlexHistoryResult { films: number; created: number; viewings: number; rated: number; unmatched: string[] }
+
+/**
+ * Reprend les films vus et notés sur Plex : visionnages `plex` sans doubler un jour déjà connu (ni un « date oubliée »
+ * sur un film qui a déjà un visionnage), note Plex seulement si Watched n'en a pas (Watched reste la référence).
+ * Un film sans note reste « à noter ». Rien n'est marqué exporté : ces visionnages partiront au prochain export.
+ */
+export async function importPlexHistory(list: PlexHistoryFilm[]): Promise<PlexHistoryResult> {
+  const out: PlexHistoryResult = { films: 0, created: 0, viewings: 0, rated: 0, unmatched: [] };
+  const queue = [...list];
+  const worker = async () => {
+    for (let f = queue.shift(); f; f = queue.shift()) {
+      let tmdbId = f.tmdbId;
+      if (!tmdbId) { const r = await matchFilm(f.title, f.year); tmdbId = r.status === 'matched' ? r.tmdbId : null; }
+      if (!tmdbId) { out.unmatched.push(`${f.title} (${f.year ?? '?'})`); continue; }
+      let wid = findByTmdb(tmdbId);
+      if (!wid) { wid = ensureWork(workFields(await movieDetail(tmdbId), null)); out.created++; }
+      out.films++;
+      const known = db.prepare('SELECT date FROM viewings WHERE work_id = ?').all(wid) as { date: string | null }[];
+      const dates = new Set(known.map((v) => v.date));
+      const dated = [...new Set(f.viewings.filter((d): d is string => !!d))].sort();
+      for (const d of dated) if (!dates.has(d)) { addViewing(wid, { date: d, source: 'plex' }, false); dates.add(d); out.viewings++; }
+      if (!dates.size && f.viewings.includes(null)) { addViewing(wid, { date: null, source: 'plex' }, false); out.viewings++; }
+      const w = getWork(wid)!;
+      if (w.rating === null && f.rating) { updateWork(wid, { rating: f.rating }); out.rated++; }
+    }
+  };
+  await Promise.all(Array.from({ length: 4 }, worker));
+  out.unmatched.sort();
+  return out;
 }

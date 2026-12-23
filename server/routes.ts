@@ -14,7 +14,7 @@ import {
 import { completeReleaseDates } from './releases.ts';
 import { bilan } from './bilan.ts';
 import { applyImport, resolveRow, startImport } from './letterboxd.ts';
-import { plexAccounts, scrobble, type PlexPayload } from './plex.ts';
+import { importPlexHistory, plexAccounts, scrobble, type PlexPayload } from './plex.ts';
 import { PLEX_TOKEN } from './config.ts';
 import { timingSafeEqual } from 'node:crypto';
 import type { Health, MatchStatus } from '../shared/types.ts';
@@ -229,6 +229,16 @@ route('POST', '/api/plex/webhook', async ({ body, query }) => {
   if (r.done) console.log(`Plex : ${r.title}${r.duplicate ? ' (déjà noté aujourd’hui)' : ' → à noter'}`);
   else if (r.reason.startsWith('compte ignoré')) console.log(`Plex : ${r.reason}`);
   return r;
+});
+/** Reprise de l'historique Plex (liste préparée sur le serveur Plex : films vus, jours de visionnage, notes). */
+route('POST', '/api/import/plex', async ({ body }) => {
+  const { films } = parse(z.object({ films: z.array(z.object({
+    tmdbId: z.number().int().positive().nullable(), title: z.string().trim().min(1).max(500), year: z.number().int().min(1870).max(2200).nullable(),
+    rating, viewings: z.array(day.nullable()).max(500),
+  })).min(1).max(5000) }), body);
+  const today = new Date().toISOString().slice(0, 10);
+  if (films.some((f) => f.viewings.some((d) => d && d > today))) throw bad('Une date de visionnage est dans le futur');
+  return importPlexHistory(films);
 });
 /** Les comptes Plex vus par le webhook (nom exact pour PLEX_ACCOUNTS) et le filtre en place. */
 route('GET', '/api/plex/accounts', () => plexAccounts());

@@ -49,6 +49,7 @@ sinon titre + année → visionnage `plex` du jour (Paris), un seul par jour →
 `Bearer NOTIFY_TOKEN` = AGENT_TOKEN du QG) envoie l'affiche et les boutons 1–10 / « à revoir » dans Loisirs ; le clic revient
 par le QG en `PATCH /api/works/:id`. Si le QG ne répond pas, le film reste « à noter » dans Watched.
 L'adresse complète du webhook est dans `~/Git/watched/.plex-webhook-url` (non versionné).
+Reprise de l'historique : `POST /api/import/plex {films: [{tmdbId|null, title, year, rating, viewings: [jour|null]}]}` (liste préparée sur le LXC Plex : films vus/notés du compte propriétaire, hors AyLabs ; films marqués « vus » en lot → date oubliée) ; pas de doublon de jour, note Plex seulement si Watched n'en a pas. Faite le 23/12/2026.
 Chaque compte qui envoie un événement est retenu (`plex_accounts`) : `GET /api/plex/accounts` donne son nom exact (Account.title)
 à mettre dans `PLEX_ACCOUNTS` de la stack, et dit s'il compte avec le filtre en place.
 

@@ -481,3 +481,33 @@ test('migration : une base d’avant le bilan garde ses films, sans genres jusqu
     assert.equal(b.completing, 0, 'sans jeton TMDb, la page ne se recharge pas en boucle');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('reprise de l’historique Plex : visionnages sans doublon, note Plex seulement si Watched n’en a pas, titre + année sans Guid', async () => {
+  const find = async (tmdbId: number) => (await call<WorkSummary[]>('GET', '/api/works')).find((w) => w.tmdbId === tmdbId);
+  const inception = (await find(27205))!;
+  assert.ok(inception.rating !== null, 'Inception déjà noté dans Watched');
+  const hp2Before = await find(672);
+  const films = [
+    { tmdbId: 27205, title: 'Inception', year: 2010, rating: 3, viewings: ['2014-03-03', null] },
+    { tmdbId: null, title: 'Dune', year: 2021, rating: null, viewings: ['2015-05-05', '2015-05-05'] },
+    { tmdbId: null, title: 'Solaris', year: 1972, rating: 8, viewings: ['2015-06-06'] },
+    { tmdbId: 672, title: 'Harry Potter et la Chambre des secrets', year: 2002, rating: 8, viewings: [null] },
+  ];
+  const r = await call<{ films: number; viewings: number; rated: number; unmatched: string[] }>('POST', '/api/import/plex', { films });
+  assert.deepEqual(r.unmatched, ['Solaris (1972)'], 'deux Solaris en 1972 : pas de choix au hasard');
+  assert.equal(r.films, 3);
+  const inc = await call<WorkDetail>('GET', `/api/works/${inception.id}`);
+  assert.equal(inc.rating, inception.rating, 'la note de Watched reste');
+  assert.ok(inc.viewingList.some((v) => v.date === '2014-03-03' && v.source === 'plex'));
+  assert.ok(!inc.viewingList.some((v) => v.date === null && v.source === 'plex'), 'pas de « date oubliée » sur un film déjà vu');
+  const dune = (await find(438631))!;
+  const duneD = await call<WorkDetail>('GET', `/api/works/${dune.id}`);
+  assert.equal(duneD.viewingList.filter((v) => v.date === '2015-05-05').length, 1, 'un jour en double ne compte qu’une fois');
+  const hp2 = (await find(672))!;
+  assert.equal(hp2.rating, hp2Before?.rating ?? 8);
+  assert.ok(hp2.viewings >= 1);
+  // relancer ne double rien
+  const again = await call<{ viewings: number; rated: number }>('POST', '/api/import/plex', { films });
+  assert.equal(again.viewings, 0);
+  assert.equal(again.rated, 0);
+});
