@@ -1,7 +1,7 @@
-// Mes films : recherche (titre, sans accents), filtre par état (dans l'adresse), tri (par note par défaut), et sélection pour passer
+// Mes films : recherche (titre, sans accents), filtre par état et tri (par note par défaut) gardés dans l'adresse, et sélection pour passer
 // plusieurs films « à revoir » d'un coup (ex. toute une saga) ou les supprimer.
-import { useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router';
 import { CheckSquare, History, Plus, Search, Square, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Empty, PageHeader, Panel, Segmented, cx } from 'vibe-design';
@@ -21,19 +21,34 @@ const SORTS: Record<Sort, (a: WorkSummary, b: WorkSummary) => number> = {
 export function Films() {
   const { data: works } = useWorks();
   const [params, setParams] = useSearchParams();
-  const [query, setQuery] = useState('');
-  const [sort, setSort] = useState<Sort>('note');
+  const { search, state: navState } = useLocation();
+  const back = useNavigationType() === 'POP' || !!(navState as { back?: boolean } | null)?.back;
+  // filtre, tri et recherche vivent dans l'adresse : revenir d'une fiche les retrouve
+  const query = params.get('q') ?? '';
+  const sort: Sort = (params.get('tri') as Sort | null) && (params.get('tri')! in SORTS) ? params.get('tri') as Sort : 'note';
+  const setParam = (k: string, v: string | null) => setParams((p) => { const n = new URLSearchParams(p); if (v) n.set(k, v); else n.delete(k); return n; }, { replace: true });
+  const setQuery = (v: string) => setParam('q', v || null);
+  const setSort = (v: Sort) => setParam('tri', v === 'note' ? null : v);
+  useEffect(() => { sessionStorage.setItem('films-url', `/${search}`); }, [search]);
   const [selected, setSelected] = useState<Set<string> | null>(null);
   const { rewatch, removeMany } = useWorkActions();
   const state = params.get('etat') as State | null;
   const counts = useMemo(() => Object.fromEntries(STATES.map((s) => [s, works?.filter((w) => w.state === s).length ?? 0])) as Record<State, number>, [works]);
+
+  // retour d'une fiche : même endroit dans la liste
+  useEffect(() => {
+    if (!works) return;
+    const y = Number(sessionStorage.getItem('films-scroll') || 0);
+    if (y && back) requestAnimationFrame(() => window.scrollTo(0, y));
+    return () => { sessionStorage.setItem('films-scroll', String(window.scrollY)); };
+  }, [!works]);
 
   if (!works) return <Empty>Chargement…</Empty>;
   const q = fold(query.trim());
   const shown = works
     .filter((w) => (!state || w.state === state) && (!q || fold(`${w.title} ${w.originalTitle ?? ''} ${w.collectionName ?? ''}`).includes(q)))
     .sort(SORTS[sort]);
-  const setState = (s: State | null) => setParams((p) => { const n = new URLSearchParams(p); if (s) n.set('etat', s); else n.delete('etat'); return n; }, { replace: true });
+  const setState = (s: State | null) => { sessionStorage.removeItem('films-scroll'); setParam('etat', s); };
   const toggle = (id: string) => setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
   return (
@@ -121,7 +136,45 @@ function FilmCard({ w, selecting, on, onToggle }: { w: WorkSummary; selecting: b
       </div>
     </>
   );
-  return selecting
-    ? <button type="button" onClick={onToggle} className="min-w-0 text-left">{body}</button>
-    : <Link to={`/film/${w.id}`} className="min-w-0 transition-opacity hover:opacity-85">{body}</Link>;
+  if (selecting) return <button type="button" onClick={onToggle} className="min-w-0 text-left">{body}</button>;
+  return (
+    <div className="group relative min-w-0">
+      <Link to={`/film/${w.id}`} className="block transition-opacity hover:opacity-85">{body}</Link>
+      {w.state === 'a_noter' && <QuickRate w={w} />}
+    </div>
+  );
+}
+
+/**
+ * Noter sans ouvrir la fiche (films « à noter ») : au survol de l'affiche (toujours visible sur téléphone),
+ * 1 à 10 ou « à revoir », avec « Annuler » dans le message.
+ */
+function QuickRate({ w }: { w: WorkSummary }) {
+  const { update } = useWorkActions();
+  // tous ses visionnages déjà sur Letterboxd : une note changée ne partira pas toute seule
+  const onLb = w.exported > 0 && w.exported === w.viewings;
+  const undo = () => update.mutate({ id: w.id, rating: w.rating, pending: w.pending });
+  const rate = (n: number) => {
+    if (n !== w.rating && w.rating !== null && onLb
+      && !confirm(`Ta note de « ${w.title} » est déjà sur Letterboxd. Il faudra la changer aussi à la main là-bas.\n\nContinuer ?`)) return;
+    update.mutate({ id: w.id, rating: n }, { onSuccess: () => toast.success(`${w.title} : ${n}/10`, { action: { label: 'Annuler', onClick: undo } }) });
+  };
+  const later = () => update.mutate({ id: w.id, pending: 'a_revoir' }, { onSuccess: () => toast(`${w.title} : à revoir`, { action: { label: 'Annuler', onClick: undo } }) });
+  return (
+    <div className="pointer-events-none absolute inset-x-0 top-0 flex aspect-[2/3] items-end p-1">
+      <div className={cx('pointer-events-auto w-full rounded-md bg-black/85 p-1 backdrop-blur-sm transition-opacity',
+        'opacity-0 focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100', update.isPending && 'opacity-60')}>
+        <div className="grid grid-cols-5 gap-0.5">
+          {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
+            <button key={n} type="button" disabled={update.isPending} onClick={() => rate(n)} title={`${n}/10`}
+              className={cx('num rounded py-1 text-xs font-semibold text-white hover:bg-hud hover:text-black', w.rating === n && 'ring-1 ring-hud')}>{n}</button>
+          ))}
+        </div>
+        <button type="button" disabled={update.isPending} onClick={later}
+          className="mt-0.5 flex w-full items-center justify-center gap-1 rounded py-1 text-[11px] text-warn hover:bg-warn hover:text-black">
+          <History size={11} /> À revoir
+        </button>
+      </div>
+    </div>
+  );
 }

@@ -31,7 +31,7 @@ function FilmPage({ w }: { w: WorkDetail }) {
   const meta = [w.year, w.runtime ? `${Math.floor(w.runtime / 60)} h ${String(w.runtime % 60).padStart(2, '0')}` : null].filter(Boolean).join(' · ');
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader kicker={<Link to="/" className="inline-flex items-center gap-1 hover:underline"><ArrowLeft size={12} /> Mes films</Link>}
+      <PageHeader kicker={<Link to={sessionStorage.getItem('films-url') || '/'} state={{ back: true }} className="inline-flex items-center gap-1 hover:underline"><ArrowLeft size={12} /> Mes films</Link>}
         title={w.title} right={<StateBadge state={w.state} />} />
 
       <div className="grid gap-5 md:grid-cols-[220px_1fr]">
