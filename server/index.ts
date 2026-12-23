@@ -7,6 +7,7 @@ import { db } from './db.ts';
 import { routes, readBody, HttpError, notFound, Raw } from './http.ts';
 import { PORT, HOST, PUBLIC_URL, DATA_DIR } from './config.ts';
 import { tmdbReady } from './tmdb.ts';
+import { completeReleaseDates } from './releases.ts';
 import './routes.ts';
 
 const STATIC = path.resolve(process.env.STATIC_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist'));
@@ -95,6 +96,7 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, HOST, () => {
   console.log(`\n  Watched → http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}\n  Données : ${DATA_DIR} · TMDb ${tmdbReady() ? 'relié' : 'sans jeton'}\n`);
+  void completeReleaseDates();
 });
 
 

@@ -64,6 +64,8 @@ const MIGRATIONS = [
   `CREATE TABLE plex_accounts (
      title TEXT PRIMARY KEY, account_id INTEGER, events INTEGER NOT NULL DEFAULT 0, last_event TEXT, last_at TEXT NOT NULL, counted INTEGER NOT NULL
    );`,
+  // date de sortie TMDb (réserve des tier lists dans l'ordre des sorties) ; NULL = pas encore demandée, '' = inconnue
+  `ALTER TABLE works ADD COLUMN release_date TEXT;`,
 ];
 const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
 for (let v = version; v < MIGRATIONS.length; v++) {
@@ -81,7 +83,7 @@ export function tx<T>(fn: () => T): T {
 
 // ── œuvres ──
 interface WorkRow {
-  id: string; type: string; tmdb_id: number | null; title: string; original_title: string | null; year: number | null; poster_path: string | null;
+  id: string; type: string; tmdb_id: number | null; title: string; original_title: string | null; year: number | null; release_date: string | null; poster_path: string | null;
   overview: string; runtime: number | null; collection_id: number | null; collection_name: string | null; letterboxd_uri: string | null;
   rating: number | null; review: string; pending: string | null; created_at: string; updated_at: string;
   n_viewings: number; n_exported: number; last_viewed: string | null;
@@ -96,7 +98,7 @@ export function stateOf(viewings: number, pending: Pending, rating: number | nul
 }
 
 const toWork = (r: WorkRow): WorkSummary => ({
-  id: r.id, type: r.type as WorkType, tmdbId: r.tmdb_id, title: r.title, originalTitle: r.original_title, year: r.year, posterPath: r.poster_path,
+  id: r.id, type: r.type as WorkType, tmdbId: r.tmdb_id, title: r.title, originalTitle: r.original_title, year: r.year, releaseDate: r.release_date || null, posterPath: r.poster_path,
   overview: r.overview, runtime: r.runtime, collectionId: r.collection_id, collectionName: r.collection_name, letterboxdUri: r.letterboxd_uri,
   rating: r.rating, review: r.review, pending: (r.pending as Pending) ?? null, state: stateOf(r.n_viewings, (r.pending as Pending) ?? null, r.rating),
   createdAt: r.created_at, updatedAt: r.updated_at, viewings: r.n_viewings, exported: r.n_exported, lastViewed: r.last_viewed,
@@ -131,14 +133,14 @@ export function workIdsByTmdb(ids: number[]): Map<number, string> {
 }
 
 export type WorkFields = Pick<Work, 'type' | 'tmdbId' | 'title' | 'originalTitle' | 'year' | 'posterPath' | 'overview' | 'runtime' | 'collectionId' | 'collectionName' | 'letterboxdUri'>
-  & { genres?: string[] | null };
+  & { genres?: string[] | null; releaseDate?: string | null };
 const genresJson = (g: string[] | null | undefined): string | null => (g ? JSON.stringify(g) : null);
 export function insertWork(f: WorkFields, extra: { rating?: number | null; review?: string; pending?: Pending } = {}): string {
   const id = newId(), t = now();
   db.prepare(`INSERT INTO works (id, type, tmdb_id, title, original_title, year, poster_path, overview, runtime, collection_id, collection_name,
-      letterboxd_uri, rating, review, pending, genres, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      letterboxd_uri, rating, review, pending, genres, release_date, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(id, f.type, f.tmdbId, f.title, f.originalTitle, f.year, f.posterPath, f.overview, f.runtime, f.collectionId, f.collectionName,
-      f.letterboxdUri, extra.rating ?? null, extra.review ?? '', extra.pending ?? null, genresJson(f.genres), t, t);
+      f.letterboxdUri, extra.rating ?? null, extra.review ?? '', extra.pending ?? null, genresJson(f.genres), f.releaseDate ?? null, t, t);
   return id;
 }
 
@@ -295,8 +297,8 @@ export function relinkWork(id: string, f: WorkFields): string {
       return other;
     }
     db.prepare(`UPDATE works SET type = ?, tmdb_id = ?, title = ?, original_title = ?, year = ?, poster_path = ?, overview = ?, runtime = ?,
-        collection_id = ?, collection_name = ?, genres = ?, updated_at = ? WHERE id = ?`)
-      .run(f.type, f.tmdbId, f.title, f.originalTitle, f.year, f.posterPath, f.overview, f.runtime, f.collectionId, f.collectionName, genresJson(f.genres), now(), id);
+        collection_id = ?, collection_name = ?, genres = ?, release_date = ?, updated_at = ? WHERE id = ?`)
+      .run(f.type, f.tmdbId, f.title, f.originalTitle, f.year, f.posterPath, f.overview, f.runtime, f.collectionId, f.collectionName, genresJson(f.genres), f.releaseDate ?? null, now(), id);
     return id;
   });
 }

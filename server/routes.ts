@@ -11,6 +11,7 @@ import { addWork, createSaga, deleteSaga, getSaga, listSagas, refreshSaga, remov
 import {
   applyRanking, createTierList, deleteTierList, getTierList, listTierLists, nextDuel, placeItem, recordDuel, resetDuels, tiersOf, undoDuel, updateTierList,
 } from './tierlists.ts';
+import { completeReleaseDates } from './releases.ts';
 import { bilan } from './bilan.ts';
 import { applyImport, resolveRow, startImport } from './letterboxd.ts';
 import { plexAccounts, scrobble, type PlexPayload } from './plex.ts';
@@ -191,7 +192,7 @@ route('POST', '/api/tierlists', ({ body }) => {
   const b = parse(z.object({ sagaId: z.string().min(1), name: z.string().max(200).optional() }), body);
   return createTierList(b.sagaId, b.name);
 });
-route('GET', '/api/tierlists/:id', ({ params }) => getTierList(params.id!));
+route('GET', '/api/tierlists/:id', ({ params }) => { void completeReleaseDates(); return getTierList(params.id!); });
 route('PATCH', '/api/tierlists/:id', ({ params, body }) => {
   updateTierList(params.id!, parse(z.object({ name: z.string().trim().min(1).max(200).optional(), includeRewatch: z.boolean().optional(), tiers: z.array(tier).min(1).max(12).optional() }), body));
   return getTierList(params.id!);

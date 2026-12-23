@@ -39,6 +39,8 @@ export interface Work {
   title: string;
   originalTitle: string | null;
   year: number | null;
+  /** Date de sortie TMDb (AAAA-MM-JJ), null si inconnue : ordre de la réserve des tier lists. */
+  releaseDate: string | null;
   posterPath: string | null;
   overview: string;
   runtime: number | null;
@@ -79,6 +81,7 @@ export interface TmdbResult {
   title: string;
   originalTitle: string;
   year: number | null;
+  releaseDate: string | null;
   posterPath: string | null;
   overview: string;
   popularity: number;

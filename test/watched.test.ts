@@ -304,6 +304,8 @@ test('tier list MCU : vus seulement, rangement à la main, duels sans les « à 
   tl = await call<TL>('GET', `/api/tierlists/${tl.id}`);
   assert.equal(tl.items.length, 3, 'les 3 films vus (dont les « à revoir »)');
   const [im, hulk, av] = ['Iron Man', 'L’Incroyable Hulk', 'Avengers'].map((t) => tl.items.find((i) => i.work.title === t)!.work);
+  assert.equal(im!.releaseDate, '2008-04-30', 'date de sortie TMDb : ordre de la réserve');
+  assert.ok(im!.releaseDate! < hulk!.releaseDate!);
   tl = await call<TL>('PUT', `/api/tierlists/${tl.id}/items/${av!.id}`, { tier: 's', index: 0 });
   assert.equal(tl.items.find((i) => i.work.id === av!.id)!.tier, 's');
   // un seul film noté : pas de duel possible tant que les « à revoir » sont exclus
@@ -466,7 +468,7 @@ test('migration : une base d’avant le bilan garde ses films, sans genres jusqu
     await stop(await boot());
     // retour au schéma d'avant la migration 3 (et les suivantes), avec une fiche dedans
     const old = new DatabaseSync(file);
-    old.exec(`DROP TABLE IF EXISTS plex_accounts; ALTER TABLE works DROP COLUMN genres; PRAGMA user_version = 2;
+    old.exec(`DROP TABLE IF EXISTS plex_accounts; ALTER TABLE works DROP COLUMN release_date; ALTER TABLE works DROP COLUMN genres; PRAGMA user_version = 2;
       INSERT INTO works (id, tmdb_id, title, year, runtime, rating, created_at, updated_at) VALUES ('w1', 27205, 'Inception', 2010, 148, 9, 'x', 'x');
       INSERT INTO viewings (id, work_id, date, source, created_at) VALUES ('v1', 'w1', '2019-06-01', 'manuel', 'x');`);
     old.close();

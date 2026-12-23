@@ -23,13 +23,13 @@ export function TierList() {
   if (!t) return <Empty>Chargement…</Empty>;
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader kicker={<Link to={`/sagas/${t.sagaId}`} className="inline-flex items-center gap-1 hover:underline"><ArrowLeft size={12} /> {t.sagaName}</Link>} title={t.name} right={
+      <PageHeader kicker={<span className="inline-flex items-center gap-1"><Link to="/tierlists" className="inline-flex items-center gap-1 hover:underline"><ArrowLeft size={12} /> Tier lists</Link> · <Link to={`/sagas/${t.sagaId}`} className="hover:underline">saga {t.sagaName}</Link></span>} title={t.name} right={
         <div className="flex gap-2">
           <Segmented<Mode> label="Mode" size="md" value={mode} onChange={setMode} options={[
             { value: 'rangs', label: 'Rangs' }, { value: 'duels', label: 'Duels' },
           ]} />
           <button type="button" className="btn" title="Supprimer la tier list" aria-label="Supprimer la tier list"
-            onClick={() => { if (confirm(`Supprimer la tier list « ${t.name} » (rangs et duels) ? Les notes ne bougent pas.`)) remove.mutate(undefined, { onSuccess: () => nav(`/sagas/${t.sagaId}`) }); }}>
+            onClick={() => { if (confirm(`Supprimer la tier list « ${t.name} » (rangs et duels) ? Les notes ne bougent pas.`)) remove.mutate(undefined, { onSuccess: () => nav('/tierlists') }); }}>
             <Trash2 size={14} />
           </button>
         </div>
@@ -39,6 +39,9 @@ export function TierList() {
   );
 }
 
+/** Date de sortie (sinon l'année) pour ranger la réserve ; inconnue = à la fin. */
+const released = (i: TierItem): string => i.work.releaseDate ?? (i.work.year ? `${i.work.year}-99` : '9999');
+
 // ── à la main ──
 function Rangs({ t }: { t: TierListDetail }) {
   const { place } = useTierActions(t.id);
@@ -46,7 +49,9 @@ function Rangs({ t }: { t: TierListDetail }) {
   const [dragging, setDragging] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const rows = [...t.tiers.map((x) => ({ key: x.id, tier: x.id as string | null, label: x.label, color: x.color })), { key: '__reserve', tier: null, label: '', color: '' }];
-  const itemsOf = (tier: string | null) => t.items.filter((i) => i.tier === tier).sort((a, b) => a.position - b.position);
+  // la réserve suit l'ordre des sorties (plus simple pour revoir les films dans l'ordre), les rangs gardent leur ordre
+  const itemsOf = (tier: string | null) => t.items.filter((i) => i.tier === tier)
+    .sort(tier === null ? (a, b) => released(a).localeCompare(released(b)) || a.work.title.localeCompare(b.work.title, 'fr') : (a, b) => a.position - b.position);
   const move = (workId: string, tier: string | null, index?: number) => { place.mutate({ workId, tier, index }); setPicked(null); };
   const drop = (e: DragEvent, tier: string | null, index?: number) => {
     e.preventDefault(); e.stopPropagation();
@@ -71,7 +76,7 @@ function Rangs({ t }: { t: TierListDetail }) {
               onClick={() => { if (picked) move(picked, r.tier); }}
               className={cx('flex min-h-[92px] overflow-hidden rounded-lg border bg-panel', over === r.key ? 'border-hud' : 'border-line', picked && 'cursor-pointer hover:border-hud/60', reserve && 'mt-3 border-dashed')}>
               {reserve
-                ? <div className="label flex w-16 shrink-0 items-center justify-center text-center !text-[10px] sm:w-20">À ranger<br />({items.length})</div>
+                ? <div className="label flex w-16 shrink-0 flex-col items-center justify-center text-center !text-[10px] sm:w-20" title="Dans l'ordre des sorties">À ranger<br />({items.length})<span className="mt-1 normal-case opacity-70">par sortie</span></div>
                 : <div className="flex w-16 shrink-0 items-center justify-center text-2xl font-bold text-black sm:w-20" style={{ background: r.color }}>{r.label}</div>}
               <div className="flex flex-1 flex-wrap content-start gap-1.5 p-1.5">
                 {items.map((i, idx) => (

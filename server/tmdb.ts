@@ -27,7 +27,7 @@ interface RawMovie { id: number; title?: string; original_title?: string; releas
 const yearOf = (d?: string): number | null => (d && /^\d{4}/.test(d) ? Number(d.slice(0, 4)) : null);
 const toResult = (m: RawMovie): TmdbResult => ({
   tmdbId: m.id, title: m.title || m.original_title || '?', originalTitle: m.original_title || m.title || '',
-  year: yearOf(m.release_date), posterPath: m.poster_path ?? null, overview: m.overview ?? '', popularity: m.popularity ?? 0,
+  year: yearOf(m.release_date), releaseDate: /^\d{4}-\d{2}-\d{2}$/.test(m.release_date ?? '') ? m.release_date! : null, posterPath: m.poster_path ?? null, overview: m.overview ?? '', popularity: m.popularity ?? 0,
 });
 
 export async function searchMovies(query: string, year?: number | null): Promise<TmdbResult[]> {
@@ -76,12 +76,12 @@ export async function matchFilm(name: string, year: number | null): Promise<{ st
 
 /** Les champs d'une fiche Watched à partir de la fiche TMDb. */
 export const workFields = (d: MovieDetail, letterboxdUri: string | null = null) => ({
-  type: 'film' as const, tmdbId: d.tmdbId, title: d.title, originalTitle: d.originalTitle || null, year: d.year, posterPath: d.posterPath,
+  type: 'film' as const, tmdbId: d.tmdbId, title: d.title, originalTitle: d.originalTitle || null, year: d.year, releaseDate: d.releaseDate, posterPath: d.posterPath,
   overview: d.overview, runtime: d.runtime, collectionId: d.collectionId, collectionName: d.collectionName, letterboxdUri, genres: d.genres,
 });
 /** Pour un film d'une liste (collection, mot-clé) : sans durée ni collection, complétées si on l'ouvre plus tard. */
 export const workFieldsLite = (r: TmdbResult, collection: { id: number; name: string } | null = null) => ({
-  type: 'film' as const, tmdbId: r.tmdbId, title: r.title, originalTitle: r.originalTitle || null, year: r.year, posterPath: r.posterPath,
+  type: 'film' as const, tmdbId: r.tmdbId, title: r.title, originalTitle: r.originalTitle || null, year: r.year, releaseDate: r.releaseDate, posterPath: r.posterPath,
   overview: r.overview, runtime: null, collectionId: collection?.id ?? null, collectionName: collection?.name ?? null, letterboxdUri: null,
 });
 
