@@ -91,8 +91,8 @@ export interface PlexHistoryFilm {
 export interface PlexHistoryResult { films: number; created: number; viewings: number; rated: number; unmatched: string[] }
 
 /**
- * Reprend les films vus et notés sur Plex : visionnages `plex` sans doubler un jour déjà connu (ni un « date oubliée »
- * sur un film qui a déjà un visionnage), note Plex seulement si Watched n'en a pas (Watched reste la référence).
+ * Reprend les films vus et notés sur Plex (serveur et historique plex.tv) : visionnages `plex` sans doubler un jour déjà
+ * connu (ni un « date oubliée » sur un film qui a déjà un visionnage ; une vraie date remplace un « date oubliée » plex), note Plex seulement si Watched n'en a pas (Watched reste la référence).
  * Un film sans note reste « à noter ». Rien n'est marqué exporté : ces visionnages partiront au prochain export.
  */
 export async function importPlexHistory(list: PlexHistoryFilm[]): Promise<PlexHistoryResult> {
@@ -110,9 +110,11 @@ export async function importPlexHistory(list: PlexHistoryFilm[]): Promise<PlexHi
       // pas trouvé, ou Guid Plex que TMDb ne connaît pas : signalé, la suite continue
       if (!wid) { out.unmatched.push(`${f.title} (${f.year ?? '?'})`); continue; }
       out.films++;
+      const dated = [...new Set(f.viewings.filter((d): d is string => !!d))].sort();
+      // une vraie date remplace le « date oubliée » posé par une reprise précédente (pas encore parti vers Letterboxd)
+      if (dated.length) db.prepare("DELETE FROM viewings WHERE work_id = ? AND source = 'plex' AND date IS NULL AND exported_at IS NULL").run(wid);
       const known = db.prepare('SELECT date FROM viewings WHERE work_id = ?').all(wid) as { date: string | null }[];
       const dates = new Set(known.map((v) => v.date));
-      const dated = [...new Set(f.viewings.filter((d): d is string => !!d))].sort();
       for (const d of dated) if (!dates.has(d)) { addViewing(wid, { date: d, source: 'plex' }, false); dates.add(d); out.viewings++; }
       if (!dates.size && f.viewings.includes(null)) { addViewing(wid, { date: null, source: 'plex' }, false); out.viewings++; }
       const w = getWork(wid)!;

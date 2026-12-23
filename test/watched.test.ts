@@ -507,6 +507,11 @@ test('reprise de l’historique Plex : visionnages sans doublon, note Plex seule
   const hp2 = (await find(672))!;
   assert.equal(hp2.rating, hp2Before?.rating ?? 8);
   assert.ok(hp2.viewings >= 1);
+  // l'historique plex.tv donne ensuite la vraie date : elle remplace le « date oubliée »
+  await call('POST', '/api/import/plex', { films: [{ tmdbId: 672, title: 'Harry Potter et la Chambre des secrets', year: 2002, rating: null, viewings: ['2016-02-02'] }] });
+  const hp2D = await call<WorkDetail>('GET', `/api/works/${hp2.id}`);
+  assert.ok(hp2D.viewingList.some((v) => v.date === '2016-02-02'));
+  assert.ok(!hp2D.viewingList.some((v) => v.date === null && v.source === 'plex'));
   // relancer ne double rien
   const again = await call<{ viewings: number; rated: number }>('POST', '/api/import/plex', { films });
   assert.equal(again.viewings, 0);
