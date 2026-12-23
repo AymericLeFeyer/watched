@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { CalendarHeart, Clapperboard, Layers, ListOrdered, Settings } from 'lucide-react';
 import { AppShell, SidebarSection, StatusRow, type NavItem } from 'vibe-design';
-import { useHealth, useWorks } from '@/lib/queries';
+import { useExport, useHealth, useWorks } from '@/lib/queries';
 import { Films } from '@/pages/Films';
 import { Film } from '@/pages/Film';
 import { Ajouter } from '@/pages/Ajouter';
@@ -19,6 +19,8 @@ export function App() {
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
   const { data: works } = useWorks();
   const { data: health } = useHealth();
+  // visionnages qui partiront au prochain export Letterboxd (films notés, ni « à noter » ni « à revoir »)
+  const { data: exp } = useExport();
   const count = (s: string) => (works ? String(works.filter((w) => w.state === s).length) : '…');
   const nav: NavItem[] = [
     { to: '/', label: 'Mes films', short: 'Films', icon: Clapperboard, end: true },
@@ -32,6 +34,7 @@ export function App() {
       <StatusRow label="Films" value={works ? String(works.length) : '…'} tone="info" />
       <StatusRow label="À noter" value={count('a_noter')} tone={count('a_noter') === '0' ? 'good' : 'warn'} />
       <StatusRow label="À revoir" value={count('a_revoir')} tone="info" />
+      <StatusRow label="Export en attente" value={exp ? String(exp.rows.length) : '…'} tone={!exp ? 'off' : exp.rows.length ? 'warn' : 'good'} />
       <StatusRow label="TMDb" value={!health ? '…' : health.tmdb ? 'relié' : 'sans jeton'} tone={!health ? 'off' : health.tmdb ? 'good' : 'warn'} />
     </SidebarSection>
   );
