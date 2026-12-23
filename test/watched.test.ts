@@ -492,9 +492,10 @@ test('reprise de l’historique Plex : visionnages sans doublon, note Plex seule
     { tmdbId: null, title: 'Dune', year: 2021, rating: null, viewings: ['2015-05-05', '2015-05-05'] },
     { tmdbId: null, title: 'Solaris', year: 1972, rating: 8, viewings: ['2015-06-06'] },
     { tmdbId: 672, title: 'Harry Potter et la Chambre des secrets', year: 2002, rating: 8, viewings: [null] },
+    { tmdbId: 777777, title: 'Inconnu de TMDb', year: 2020, rating: null, viewings: ['2015-07-07'] },
   ];
   const r = await call<{ films: number; viewings: number; rated: number; unmatched: string[] }>('POST', '/api/import/plex', { films });
-  assert.deepEqual(r.unmatched, ['Solaris (1972)'], 'deux Solaris en 1972 : pas de choix au hasard');
+  assert.deepEqual(r.unmatched, ['Inconnu de TMDb (2020)', 'Solaris (1972)'], 'deux Solaris en 1972 : pas de choix au hasard ; un Guid inconnu de TMDb n’arrête pas tout');
   assert.equal(r.films, 3);
   const inc = await call<WorkDetail>('GET', `/api/works/${inception.id}`);
   assert.equal(inc.rating, inception.rating, 'la note de Watched reste');

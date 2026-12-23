@@ -101,10 +101,14 @@ export async function importPlexHistory(list: PlexHistoryFilm[]): Promise<PlexHi
   const worker = async () => {
     for (let f = queue.shift(); f; f = queue.shift()) {
       let tmdbId = f.tmdbId;
-      if (!tmdbId) { const r = await matchFilm(f.title, f.year); tmdbId = r.status === 'matched' ? r.tmdbId : null; }
-      if (!tmdbId) { out.unmatched.push(`${f.title} (${f.year ?? '?'})`); continue; }
-      let wid = findByTmdb(tmdbId);
-      if (!wid) { wid = ensureWork(workFields(await movieDetail(tmdbId), null)); out.created++; }
+      let wid: string | null = null;
+      try {
+        if (!tmdbId) { const r = await matchFilm(f.title, f.year); tmdbId = r.status === 'matched' ? r.tmdbId : null; }
+        wid = tmdbId ? findByTmdb(tmdbId) : null;
+        if (tmdbId && !wid) { wid = ensureWork(workFields(await movieDetail(tmdbId), null)); out.created++; }
+      } catch (e) { console.warn(`Reprise Plex : ${f.title} :`, (e as Error).message); }
+      // pas trouvé, ou Guid Plex que TMDb ne connaît pas : signalé, la suite continue
+      if (!wid) { out.unmatched.push(`${f.title} (${f.year ?? '?'})`); continue; }
       out.films++;
       const known = db.prepare('SELECT date FROM viewings WHERE work_id = ?').all(wid) as { date: string | null }[];
       const dates = new Set(known.map((v) => v.date));
